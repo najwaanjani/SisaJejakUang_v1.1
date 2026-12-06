@@ -37,6 +37,7 @@ try {
             
             // Hitung akumulasi terpakai untuk setiap anggaran
             foreach ($budgets as &$b) {
+                $b['prioritas'] = !empty($b['prioritas']) ? $b['prioritas'] : 'Primer';
                 $stmtSpent = $pdo->prepare("SELECT SUM(nominal) as spent FROM tb_transaksi WHERE buku_tabungan_id = ? AND anggaran_id = ?");
                 $stmtSpent->execute([$book['id'], $b['id']]);
                 $b['spent'] = (float) ($stmtSpent->fetch()['spent'] ?? 0);

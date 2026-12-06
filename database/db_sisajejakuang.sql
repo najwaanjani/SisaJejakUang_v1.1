@@ -34,6 +34,7 @@ CREATE TABLE `tb_anggaran` (
   `buku_tabungan_id` int NOT NULL,
   `nama_anggaran` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
   `batas_limit` decimal(15,2) NOT NULL DEFAULT '0.00',
+  `prioritas` enum('Primer','Sekunder','Tersier') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'Primer',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

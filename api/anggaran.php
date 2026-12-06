@@ -22,6 +22,42 @@ function writeLog($pdo, $actor, $action, $status = 'success') {
 }
 
 try {
+    if ($method === 'GET') {
+        // Ambil daftar seluruh pos anggaran milik pengguna login beserta kalkulasi terpakai
+        $stmt = $pdo->prepare("
+            SELECT a.*, b.nama_buku, COALESCE(SUM(t.nominal), 0) as spent
+            FROM tb_anggaran a
+            JOIN tb_buku_tabungan b ON a.buku_tabungan_id = b.id
+            LEFT JOIN tb_transaksi t ON t.anggaran_id = a.id
+            WHERE b.user_id = ?
+            GROUP BY a.id, a.buku_tabungan_id, a.nama_anggaran, a.batas_limit, a.prioritas, a.created_at, a.updated_at, b.nama_buku
+            ORDER BY FIELD(a.prioritas, 'Primer', 'Sekunder', 'Tersier'), a.nama_anggaran ASC
+        ");
+        $stmt->execute([$userId]);
+        $budgets = $stmt->fetchAll();
+
+        // Rekapitulasi per tingkat prioritas
+        $prioritySummary = [
+            'Primer' => ['limit' => 0, 'spent' => 0, 'count' => 0],
+            'Sekunder' => ['limit' => 0, 'spent' => 0, 'count' => 0],
+            'Tersier' => ['limit' => 0, 'spent' => 0, 'count' => 0]
+        ];
+
+        foreach ($budgets as $b) {
+            $p = in_array($b['prioritas'] ?? '', ['Primer', 'Sekunder', 'Tersier']) ? $b['prioritas'] : 'Primer';
+            $prioritySummary[$p]['limit'] += (float) $b['batas_limit'];
+            $prioritySummary[$p]['spent'] += (float) $b['spent'];
+            $prioritySummary[$p]['count'] += 1;
+        }
+
+        echo json_encode([
+            'status' => 'success',
+            'data' => $budgets,
+            'summary' => $prioritySummary
+        ]);
+        exit;
+    }
+
     if ($method === 'POST') {
         $input = json_decode(file_get_contents('php://input'), true) ?? $_POST;
         $action = $_GET['action'] ?? $input['action'] ?? 'create';
@@ -31,6 +67,11 @@ try {
             $buku_tabungan_id = (int) ($input['buku_tabungan_id'] ?? 0);
             $nama_anggaran = trim($input['nama_anggaran'] ?? '');
             $batas_limit = (float) ($input['batas_limit'] ?? 0);
+            $prioritas = trim($input['prioritas'] ?? 'Primer');
+            $validPrioritas = ['Primer', 'Sekunder', 'Tersier'];
+            if (!in_array($prioritas, $validPrioritas)) {
+                $prioritas = 'Primer';
+            }
 
             if ($buku_tabungan_id <= 0 || empty($nama_anggaran) || $batas_limit <= 0) {
                 echo json_encode(['status' => 'error', 'message' => 'Semua kolom anggaran wajib diisi dengan valid.']);
@@ -55,11 +96,11 @@ try {
                 exit;
             }
 
-            $stmt = $pdo->prepare("INSERT INTO tb_anggaran (buku_tabungan_id, nama_anggaran, batas_limit) VALUES (?, ?, ?)");
-            $stmt->execute([$buku_tabungan_id, $nama_anggaran, $batas_limit]);
+            $stmt = $pdo->prepare("INSERT INTO tb_anggaran (buku_tabungan_id, nama_anggaran, batas_limit, prioritas) VALUES (?, ?, ?, ?)");
+            $stmt->execute([$buku_tabungan_id, $nama_anggaran, $batas_limit, $prioritas]);
             $newBudgetId = $pdo->lastInsertId();
 
-            writeLog($pdo, $_SESSION['email'], "Membuat Anggaran: $nama_anggaran di buku " . $book['nama_buku']);
+            writeLog($pdo, $_SESSION['email'], "Membuat Anggaran [$prioritas]: $nama_anggaran di buku " . $book['nama_buku']);
 
             echo json_encode([
                 'status' => 'success',
@@ -68,7 +109,8 @@ try {
                     'id' => $newBudgetId,
                     'buku_tabungan_id' => $buku_tabungan_id,
                     'nama_anggaran' => $nama_anggaran,
-                    'batas_limit' => $batas_limit
+                    'batas_limit' => $batas_limit,
+                    'prioritas' => $prioritas
                 ]
             ]);
             exit;
@@ -79,6 +121,11 @@ try {
             $id = (int) ($input['id'] ?? 0);
             $nama_anggaran = trim($input['nama_anggaran'] ?? '');
             $batas_limit = (float) ($input['batas_limit'] ?? 0);
+            $prioritas = trim($input['prioritas'] ?? 'Primer');
+            $validPrioritas = ['Primer', 'Sekunder', 'Tersier'];
+            if (!in_array($prioritas, $validPrioritas)) {
+                $prioritas = 'Primer';
+            }
 
             if ($id <= 0 || empty($nama_anggaran) || $batas_limit <= 0) {
                 echo json_encode(['status' => 'error', 'message' => 'Semua kolom anggaran wajib diisi dengan valid.']);
@@ -109,10 +156,10 @@ try {
                 exit;
             }
 
-            $stmt = $pdo->prepare("UPDATE tb_anggaran SET nama_anggaran = ?, batas_limit = ? WHERE id = ?");
-            $stmt->execute([$nama_anggaran, $batas_limit, $id]);
+            $stmt = $pdo->prepare("UPDATE tb_anggaran SET nama_anggaran = ?, batas_limit = ?, prioritas = ? WHERE id = ?");
+            $stmt->execute([$nama_anggaran, $batas_limit, $prioritas, $id]);
 
-            writeLog($pdo, $_SESSION['email'], "Mengubah Anggaran ID $id: $nama_anggaran menjadi limit Rp " . number_format($batas_limit, 0, ',', '.'));
+            writeLog($pdo, $_SESSION['email'], "Mengubah Anggaran ID $id: $nama_anggaran [$prioritas] menjadi limit Rp " . number_format($batas_limit, 0, ',', '.'));
 
             echo json_encode([
                 'status' => 'success',
@@ -121,7 +168,8 @@ try {
                     'id' => $id,
                     'buku_tabungan_id' => $budget['buku_tabungan_id'],
                     'nama_anggaran' => $nama_anggaran,
-                    'batas_limit' => $batas_limit
+                    'batas_limit' => $batas_limit,
+                    'prioritas' => $prioritas
                 ]
             ]);
             exit;

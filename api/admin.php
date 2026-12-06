@@ -156,6 +156,28 @@ try {
         }
         $complianceRate = $totalBudgets > 0 ? round(($compliantBudgets / $totalBudgets) * 100) : 100;
 
+        // Breakdown prioritas anggaran user
+        $stmtUserP = $pdo->prepare("
+            SELECT a.id, a.prioritas, a.batas_limit, COALESCE(SUM(t.nominal), 0) as spent
+            FROM tb_anggaran a
+            JOIN tb_buku_tabungan b ON a.buku_tabungan_id = b.id
+            LEFT JOIN tb_transaksi t ON t.anggaran_id = a.id
+            WHERE b.user_id = ?
+            GROUP BY a.id, a.prioritas, a.batas_limit
+        ");
+        $stmtUserP->execute([$targetId]);
+        $targetUserPBudgets = [
+            'Primer' => ['limit' => 0, 'spent' => 0, 'count' => 0],
+            'Sekunder' => ['limit' => 0, 'spent' => 0, 'count' => 0],
+            'Tersier' => ['limit' => 0, 'spent' => 0, 'count' => 0],
+        ];
+        foreach ($stmtUserP->fetchAll() as $bw) {
+            $p = in_array($bw['prioritas'] ?? '', ['Primer', 'Sekunder', 'Tersier']) ? $bw['prioritas'] : 'Primer';
+            $targetUserPBudgets[$p]['limit'] += (float) $bw['batas_limit'];
+            $targetUserPBudgets[$p]['spent'] += (float) $bw['spent'];
+            $targetUserPBudgets[$p]['count'] += 1;
+        }
+
         // WAJIB: catat setiap kali admin membuka ringkasan finansial seorang user
         writeLog($pdo, $_SESSION['name'] ?? 'Admin', "Membuka ringkasan finansial user \"{$targetUser['name']}\".");
 
@@ -172,7 +194,8 @@ try {
                 'health_score' => $healthScore,
                 'compliance_rate' => $complianceRate,
                 'total_budgets' => $totalBudgets,
-                'compliant_budgets' => $compliantBudgets
+                'compliant_budgets' => $compliantBudgets,
+                'priority_budgets' => $targetUserPBudgets
             ]
         ]);
         exit;

@@ -1,7 +1,7 @@
 <?php
 // api/transaksi.php
 session_start();
-require_once __DIR__ . '/config/db.php';
+require_once __DIR__ . '/../config/db.php';
 
 header('Content-Type: application/json');
 
@@ -28,7 +28,7 @@ try {
         $bukuTabunganId = $_GET['buku_tabungan_id'] ?? null;
 
         $query = "
-            SELECT t.*, b.nama_buku, a.nama_anggaran, k.nama_kategori 
+            SELECT t.*, b.nama_buku, a.nama_anggaran, a.prioritas as prioritas_anggaran, k.nama_kategori 
             FROM tb_transaksi t 
             JOIN tb_buku_tabungan b ON t.buku_tabungan_id = b.id 
             LEFT JOIN tb_anggaran a ON t.anggaran_id = a.id 
@@ -153,7 +153,7 @@ try {
                 $budgetMessage = '';
                 if ($anggaran_id) {
                     $stmt = $pdo->prepare("
-                        SELECT a.nama_anggaran, a.batas_limit, COALESCE(SUM(t.nominal), 0) as total_spent
+                        SELECT a.nama_anggaran, a.batas_limit, a.prioritas, COALESCE(SUM(t.nominal), 0) as total_spent
                         FROM tb_anggaran a
                         LEFT JOIN tb_transaksi t ON t.anggaran_id = a.id
                         WHERE a.id = ?
@@ -299,7 +299,7 @@ try {
                 $budgetMessage = '';
                 if ($anggaran_id) {
                     $stmt = $pdo->prepare("
-                        SELECT a.nama_anggaran, a.batas_limit, COALESCE(SUM(t.nominal), 0) as total_spent
+                        SELECT a.nama_anggaran, a.batas_limit, a.prioritas, COALESCE(SUM(t.nominal), 0) as total_spent
                         FROM tb_anggaran a
                         LEFT JOIN tb_transaksi t ON t.anggaran_id = a.id
                         WHERE a.id = ?
