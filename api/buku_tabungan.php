@@ -30,14 +30,14 @@ try {
 
         $result = [];
         foreach ($books as $book) {
-            // Ambil anggaran untuk buku tabungan ini
-            $stmtB = $pdo->prepare("SELECT * FROM tb_anggaran WHERE buku_tabungan_id = ?");
+            // Ambil anggaran untuk buku tabungan ini (diurutkan Primer -> Sekunder -> Tersier)
+            $stmtB = $pdo->prepare("SELECT * FROM tb_anggaran WHERE buku_tabungan_id = ? ORDER BY FIELD(prioritas, 'Primer', 'Sekunder', 'Tersier'), id ASC");
             $stmtB->execute([$book['id']]);
             $budgets = $stmtB->fetchAll();
             
             // Hitung akumulasi terpakai untuk setiap anggaran
             foreach ($budgets as &$b) {
-                $b['prioritas'] = !empty($b['prioritas']) ? $b['prioritas'] : 'Primer';
+                $b['prioritas'] = normalizeBudgetPriority($b['prioritas'] ?? 'Primer');
                 $stmtSpent = $pdo->prepare("SELECT SUM(nominal) as spent FROM tb_transaksi WHERE buku_tabungan_id = ? AND anggaran_id = ?");
                 $stmtSpent->execute([$book['id'], $b['id']]);
                 $b['spent'] = (float) ($stmtSpent->fetch()['spent'] ?? 0);

@@ -23,7 +23,6 @@ function writeLog($pdo, $actor, $action, $status = 'success') {
 
 try {
     if ($method === 'GET') {
-        // Ambil daftar seluruh pos anggaran milik pengguna login beserta kalkulasi terpakai
         $stmt = $pdo->prepare("
             SELECT a.*, b.nama_buku, COALESCE(SUM(t.nominal), 0) as spent
             FROM tb_anggaran a
@@ -36,24 +35,10 @@ try {
         $stmt->execute([$userId]);
         $budgets = $stmt->fetchAll();
 
-        // Rekapitulasi per tingkat prioritas
-        $prioritySummary = [
-            'Primer' => ['limit' => 0, 'spent' => 0, 'count' => 0],
-            'Sekunder' => ['limit' => 0, 'spent' => 0, 'count' => 0],
-            'Tersier' => ['limit' => 0, 'spent' => 0, 'count' => 0]
-        ];
-
-        foreach ($budgets as $b) {
-            $p = in_array($b['prioritas'] ?? '', ['Primer', 'Sekunder', 'Tersier']) ? $b['prioritas'] : 'Primer';
-            $prioritySummary[$p]['limit'] += (float) $b['batas_limit'];
-            $prioritySummary[$p]['spent'] += (float) $b['spent'];
-            $prioritySummary[$p]['count'] += 1;
-        }
-
         echo json_encode([
             'status' => 'success',
             'data' => $budgets,
-            'summary' => $prioritySummary
+            'summary' => summarizeBudgetPriorities($budgets)
         ]);
         exit;
     }
@@ -67,11 +52,7 @@ try {
             $buku_tabungan_id = (int) ($input['buku_tabungan_id'] ?? 0);
             $nama_anggaran = trim($input['nama_anggaran'] ?? '');
             $batas_limit = (float) ($input['batas_limit'] ?? 0);
-            $prioritas = trim($input['prioritas'] ?? 'Primer');
-            $validPrioritas = ['Primer', 'Sekunder', 'Tersier'];
-            if (!in_array($prioritas, $validPrioritas)) {
-                $prioritas = 'Primer';
-            }
+            $prioritas = normalizeBudgetPriority($input['prioritas'] ?? 'Primer');
 
             if ($buku_tabungan_id <= 0 || empty($nama_anggaran) || $batas_limit <= 0) {
                 echo json_encode(['status' => 'error', 'message' => 'Semua kolom anggaran wajib diisi dengan valid.']);
@@ -121,11 +102,7 @@ try {
             $id = (int) ($input['id'] ?? 0);
             $nama_anggaran = trim($input['nama_anggaran'] ?? '');
             $batas_limit = (float) ($input['batas_limit'] ?? 0);
-            $prioritas = trim($input['prioritas'] ?? 'Primer');
-            $validPrioritas = ['Primer', 'Sekunder', 'Tersier'];
-            if (!in_array($prioritas, $validPrioritas)) {
-                $prioritas = 'Primer';
-            }
+            $prioritas = normalizeBudgetPriority($input['prioritas'] ?? 'Primer');
 
             if ($id <= 0 || empty($nama_anggaran) || $batas_limit <= 0) {
                 echo json_encode(['status' => 'error', 'message' => 'Semua kolom anggaran wajib diisi dengan valid.']);

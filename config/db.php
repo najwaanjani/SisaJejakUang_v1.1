@@ -24,7 +24,33 @@ try {
             $pdo->exec("ALTER TABLE tb_anggaran ADD COLUMN prioritas ENUM('Primer','Sekunder','Tersier') NOT NULL DEFAULT 'Primer' AFTER batas_limit");
         }
     } catch (\Throwable $th) {
-        // Abaikan jika tabel tb_anggaran belum dibuat / belum ada
+        // Abaikan jika tabel tb_anggaran belum tersedia
+    }
+
+    /**
+     * Normalisasi nilai tingkat prioritas anggaran agar selalu valid.
+     */
+    function normalizeBudgetPriority($priority) {
+        $p = trim((string) $priority);
+        return in_array($p, ['Primer', 'Sekunder', 'Tersier'], true) ? $p : 'Primer';
+    }
+
+    /**
+     * Rekapitulasi batas limit, terpakai, dan jumlah pos per tingkat prioritas anggaran.
+     */
+    function summarizeBudgetPriorities(array $rows) {
+        $summary = [
+            'Primer' => ['limit' => 0.0, 'spent' => 0.0, 'count' => 0],
+            'Sekunder' => ['limit' => 0.0, 'spent' => 0.0, 'count' => 0],
+            'Tersier' => ['limit' => 0.0, 'spent' => 0.0, 'count' => 0],
+        ];
+        foreach ($rows as $row) {
+            $p = normalizeBudgetPriority($row['prioritas'] ?? 'Primer');
+            $summary[$p]['limit'] += (float) ($row['batas_limit'] ?? 0);
+            $summary[$p]['spent'] += (float) ($row['spent'] ?? 0);
+            $summary[$p]['count'] += 1;
+        }
+        return $summary;
     }
 } catch (\PDOException $e) {
     // Kembalikan respons error JSON jika diakses dari API

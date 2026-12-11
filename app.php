@@ -339,6 +339,20 @@ endif;
                             <h3 id="u-stat-budget-used" class="text-2xl font-black text-emerald-600 tracking-tight">Rp 0</h3>
                         </div>
                     </div>
+
+                    <!-- Ringkasan Prioritas Anggaran (Primer, Sekunder, Tersier) -->
+                    <div class="glass-card p-6 rounded-3xl shadow-sm mt-6 space-y-4">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                            <div>
+                                <h4 class="font-bold text-slate-800 text-sm flex items-center gap-2">
+                                    <i data-lucide="layers" class="w-4 h-4 text-indigo-600"></i> Alokasi Tingkat Prioritas Anggaran
+                                </h4>
+                                <p class="text-[11px] text-slate-400 font-medium">Distribusi pos anggaran Anda berdasarkan tingkat kepentingan Primer, Sekunder, dan Tersier.</p>
+                            </div>
+                            <button onclick="showUserPage('accounts')" class="text-[11px] font-bold text-indigo-600 hover:text-indigo-800 self-start sm:self-auto">Atur Prioritas &rarr;</button>
+                        </div>
+                        <div id="u-priority-budgets-grid" class="grid grid-cols-1 md:grid-cols-3 gap-4"></div>
+                    </div>
                 </div>
                     <div class="glass-card overflow-hidden p-6 shadow-sm">
                         <div class="flex flex-col sm:flex-row justify-between sm:items-center gap-2 mb-4">
@@ -369,12 +383,19 @@ endif;
 
                 <!-- Halaman User: Accounts & Budgets -->
                 <div id="u-page-accounts" class="u-page hidden space-y-6">
-                    <div class="flex justify-between items-center">
+                    <div class="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4">
                         <div>
                             <h2 class="text-2xl font-black text-slate-800">Buku Tabungan & Anggaran Spesifik</h2>
-                            <p class="text-xs text-slate-400 font-medium">Buat dompet tabungan dan tambahkan berbagai target pengeluaran di dalamnya (misal: Makan, Main).</p>
+                            <p class="text-xs text-slate-400 font-medium">Buat dompet tabungan, atur batas limit, dan sesuaikan tingkat prioritas anggaran (Primer, Sekunder, Tersier).</p>
                         </div>
-                        <button onclick="openModal('modal-account')" class="bg-indigo-600 text-white px-5 py-2.5 rounded-xl font-bold text-sm shadow-lg shadow-indigo-100">Buat Buku Tabungan</button>
+                        <button onclick="openModal('modal-account')" class="bg-indigo-600 text-white px-5 py-2.5 rounded-xl font-bold text-sm shadow-lg shadow-indigo-100 self-start sm:self-auto">Buat Buku Tabungan</button>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2 bg-white p-2 rounded-2xl border border-slate-200 w-fit" id="budget-priority-filter-bar">
+                        <span class="text-[10px] font-black text-slate-400 uppercase tracking-wider px-2">Filter Prioritas:</span>
+                        <button type="button" onclick="setBudgetPriorityFilter('Semua')" data-prio-filter="Semua" class="prio-filter-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-indigo-600 text-white transition-all">Semua</button>
+                        <button type="button" onclick="setBudgetPriorityFilter('Primer')" data-prio-filter="Primer" class="prio-filter-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 transition-all">Primer</button>
+                        <button type="button" onclick="setBudgetPriorityFilter('Sekunder')" data-prio-filter="Sekunder" class="prio-filter-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 transition-all">Sekunder</button>
+                        <button type="button" onclick="setBudgetPriorityFilter('Tersier')" data-prio-filter="Tersier" class="prio-filter-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 transition-all">Tersier</button>
                     </div>
                     <div id="u-accounts-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"></div>
                 </div>
@@ -671,6 +692,18 @@ endif;
                             </div>
                         </div>
                         </div>
+                    </div>
+
+                    <!-- SEBARAN PRIORITAS ANGGARAN EKOSISTEM -->
+                    <div class="glass-card p-6 rounded-3xl shadow-sm space-y-4">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                            <div>
+                                <h4 class="text-xs font-black text-slate-400 uppercase tracking-widest">Sebaran Prioritas Anggaran Ekosistem</h4>
+                                <p class="text-xs text-slate-500 font-medium">Akumulasi alokasi & pemakaian pos anggaran pengguna berdasarkan tingkat Primer, Sekunder, dan Tersier.</p>
+                            </div>
+                            <span class="text-[10px] bg-indigo-50 text-indigo-700 px-3 py-1 rounded-full font-bold uppercase tracking-wider self-start sm:self-auto">3 Tingkat Prioritas</span>
+                        </div>
+                        <div id="admin-priority-budgets-grid" class="grid grid-cols-1 md:grid-cols-3 gap-4"></div>
                     </div>
 
                     <!-- BARIS GRAFIK TREN & COMPARISON -->
@@ -988,6 +1021,14 @@ endif;
                     <label class="block text-xs font-bold text-slate-400 uppercase mb-1">Batas Maksimal Pengeluaran (Rp)</label>
                     <input type="text" id="add-budget-limit" placeholder="Masukkan nominal batas anggaran" required class="w-full bg-slate-50 border border-slate-200 rounded-2xl px-5 py-3 font-bold outline-none focus:border-indigo-500">
                 </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-400 uppercase mb-1">Tingkat Prioritas Anggaran</label>
+                    <select id="add-budget-priority" required class="w-full bg-slate-50 border border-slate-200 rounded-2xl px-5 py-3 font-bold outline-none focus:border-indigo-500">
+                        <option value="Primer">Primer (Kebutuhan Pokok / Wajib)</option>
+                        <option value="Sekunder">Sekunder (Kebutuhan Penunjang)</option>
+                        <option value="Tersier">Tersier (Gaya Hidup / Hiburan)</option>
+                    </select>
+                </div>
                 <button type="submit" class="w-full bg-indigo-600 text-white font-black py-4 rounded-2xl uppercase tracking-widest shadow-xl">Tambahkan Anggaran</button>
             </form>
         </div>
@@ -1195,8 +1236,84 @@ endif;
         // --- STRUK STATE ---
         let selectedReceiptBase64 = '';
 
-        // --- ACCORDION STATE (BUKU TABUNGAN) ---
+        // --- ACCORDION & PRIORITY FILTER STATE (BUKU TABUNGAN & ANGGARAN) ---
         let openBudgetsDropdowns = [];
+        let activeBudgetPriorityFilter = 'Semua';
+
+        const BUDGET_PRIORITY_ORDER = ['Primer', 'Sekunder', 'Tersier'];
+        const BUDGET_PRIORITY_META = {
+            Primer: {
+                label: 'Primer',
+                desc: 'Kebutuhan Pokok',
+                badgeClass: 'bg-indigo-100 text-indigo-700 border border-indigo-200',
+                barClass: 'bg-indigo-600',
+                cardClass: 'bg-indigo-50/50 border-indigo-100',
+                titleClass: 'text-indigo-900'
+            },
+            Sekunder: {
+                label: 'Sekunder',
+                desc: 'Penunjang',
+                badgeClass: 'bg-amber-100 text-amber-700 border border-amber-200',
+                barClass: 'bg-amber-500',
+                cardClass: 'bg-amber-50/50 border-amber-100',
+                titleClass: 'text-amber-900'
+            },
+            Tersier: {
+                label: 'Tersier',
+                desc: 'Gaya Hidup',
+                badgeClass: 'bg-purple-100 text-purple-700 border border-purple-200',
+                barClass: 'bg-purple-500',
+                cardClass: 'bg-purple-50/50 border-purple-100',
+                titleClass: 'text-purple-900'
+            }
+        };
+
+        function normalizeBudgetPriority(p) {
+            return BUDGET_PRIORITY_ORDER.includes(p) ? p : 'Primer';
+        }
+
+        function setBudgetPriorityFilter(filter) {
+            activeBudgetPriorityFilter = filter;
+            document.querySelectorAll('.prio-filter-btn').forEach(btn => {
+                const isSelected = btn.getAttribute('data-prio-filter') === filter;
+                btn.className = isSelected
+                    ? 'prio-filter-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-indigo-600 text-white transition-all'
+                    : 'prio-filter-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 transition-all';
+            });
+            renderUserAccounts();
+        }
+
+        function renderPrioritySummaryCards(summaryObj) {
+            return BUDGET_PRIORITY_ORDER.map(prio => {
+                const meta = BUDGET_PRIORITY_META[prio];
+                const stat = (summaryObj && summaryObj[prio]) ? summaryObj[prio] : { limit: 0, spent: 0, count: 0 };
+                const limit = Number(stat.limit || 0);
+                const spent = Number(stat.spent || 0);
+                const count = Number(stat.count || 0);
+                const perc = limit > 0 ? Math.min(100, Math.round((spent / limit) * 100)) : 0;
+                const isOver = limit > 0 && spent > limit;
+
+                return `
+                    <div class="${meta.cardClass} border rounded-2xl p-4 space-y-2.5">
+                        <div class="flex items-center justify-between">
+                            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase ${meta.badgeClass}">${meta.label}</span>
+                            <span class="text-[10px] font-bold text-slate-400">${count} Pos</span>
+                        </div>
+                        <div>
+                            <p class="text-[10px] font-semibold text-slate-400">${meta.desc}</p>
+                            <p class="text-sm font-black ${meta.titleClass}">${formatIDR(limit)}</p>
+                        </div>
+                        <div class="w-full bg-white h-1.5 rounded-full overflow-hidden border border-slate-100">
+                            <div class="h-full ${isOver ? 'bg-rose-500' : meta.barClass}" style="width: ${perc}%"></div>
+                        </div>
+                        <div class="flex justify-between text-[10px] font-bold ${isOver ? 'text-rose-600' : 'text-slate-500'}">
+                            <span>Pakai: ${formatIDR(spent)}</span>
+                            <span>${perc}%</span>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
 
         // Data pengguna ekosistem SEKARANG diambil dari database sungguhan
         // lewat api/admin.php?action=users (bukan simulasi lagi).
@@ -1573,17 +1690,19 @@ endif;
             document.getElementById('add-budget-id').value = '';
             document.getElementById('add-budget-name').value = '';
             document.getElementById('add-budget-limit').value = '';
+            document.getElementById('add-budget-priority').value = 'Primer';
             document.querySelector('#modal-add-budget h3').innerText = 'Tambah Anggaran Baru';
             document.querySelector('#form-add-budget button[type="submit"]').innerText = 'Tambahkan Anggaran';
             openModal('modal-add-budget');
         }
 
-        function openEditBudgetModal(accountId, budgetId, budgetName, budgetLimit) {
+        function openEditBudgetModal(accountId, budgetId, budgetName, budgetLimit, budgetPriority = 'Primer') {
             editingBudgetId = budgetId;
             document.getElementById('add-budget-account-id').value = accountId;
             document.getElementById('add-budget-id').value = budgetId;
             document.getElementById('add-budget-name').value = budgetName;
             document.getElementById('add-budget-limit').value = Number(budgetLimit).toLocaleString('id-ID');
+            document.getElementById('add-budget-priority').value = normalizeBudgetPriority(budgetPriority);
             document.querySelector('#modal-add-budget h3').innerText = 'Edit Anggaran';
             document.querySelector('#form-add-budget button[type="submit"]').innerText = 'Update Anggaran';
             openModal('modal-add-budget');
@@ -1861,6 +1980,7 @@ endif;
             const accountId = parseInt(document.getElementById('add-budget-account-id').value);
             const name = document.getElementById('add-budget-name').value.trim();
             const limit = getRawNumberValue('add-budget-limit');
+            const priority = normalizeBudgetPriority(document.getElementById('add-budget-priority').value);
 
             if (!name || limit <= 0) return;
 
@@ -1876,7 +1996,8 @@ endif;
                 let payload = {
                     buku_tabungan_id: accountId,
                     nama_anggaran: name,
-                    batas_limit: limit
+                    batas_limit: limit,
+                    prioritas: priority
                 };
 
                 if (editingBudgetId !== null) {
@@ -2129,6 +2250,27 @@ endif;
             safeSetText('u-stat-needs', formatIDR(needs));
             safeSetText('u-stat-wants', formatIDR(wants));
 
+            const userPriorityGrid = document.getElementById('u-priority-budgets-grid');
+            if (userPriorityGrid) {
+                const userPrioritySummary = {
+                    Primer: { limit: 0, spent: 0, count: 0 },
+                    Sekunder: { limit: 0, spent: 0, count: 0 },
+                    Tersier: { limit: 0, spent: 0, count: 0 }
+                };
+                accounts.forEach(acc => {
+                    (acc.budgets || []).forEach(b => {
+                        const p = normalizeBudgetPriority(b.priority);
+                        const spent = transactions
+                            .filter(t => t.accountId === acc.id && t.budgetId === b.id)
+                            .reduce((s, t) => s + t.amount, 0);
+                        userPrioritySummary[p].limit += b.limit;
+                        userPrioritySummary[p].spent += spent;
+                        userPrioritySummary[p].count += 1;
+                    });
+                });
+                userPriorityGrid.innerHTML = renderPrioritySummaryCards(userPrioritySummary);
+            }
+
             const alertContainer = document.getElementById('u-dashboard-alerts');
             if (alertContainer) {
                 let alertsHtml = '';
@@ -2242,43 +2384,58 @@ endif;
                 let budgetsListHtml = '';
 
                 if(acc.budgets && acc.budgets.length > 0) {
-                    budgetsListHtml = acc.budgets.map(b => {
-                        const spent = transactions
-                            .filter(t => t.accountId === acc.id && t.budgetId === b.id)
-                            .reduce((s, t) => s + t.amount, 0);
-                        const remaining = b.limit - spent;
-                        const isLowBudget = remaining < (0.1 * b.limit); 
-                        const usagePerc = Math.min(100, Math.round((spent / b.limit) * 100));
+                    const sortedBudgets = [...acc.budgets].sort((a, b) =>
+                        BUDGET_PRIORITY_ORDER.indexOf(normalizeBudgetPriority(a.priority)) -
+                        BUDGET_PRIORITY_ORDER.indexOf(normalizeBudgetPriority(b.priority))
+                    );
+                    const filteredBudgets = activeBudgetPriorityFilter === 'Semua'
+                        ? sortedBudgets
+                        : sortedBudgets.filter(b => normalizeBudgetPriority(b.priority) === activeBudgetPriorityFilter);
 
-                        const cardBgClass = isLowBudget ? 'bg-rose-50/75 border-rose-200 text-rose-800' : 'bg-slate-50 border-slate-100 text-slate-700';
-                        const progressBgClass = isLowBudget ? 'bg-rose-600' : 'bg-indigo-600';
-                        const textBadgeClass = isLowBudget ? 'text-rose-600' : 'text-slate-500';
+                    if (filteredBudgets.length === 0) {
+                        budgetsListHtml = `<p class="text-xs text-slate-400 italic py-2">Tidak ada anggaran prioritas ${activeBudgetPriorityFilter}.</p>`;
+                    } else {
+                        budgetsListHtml = filteredBudgets.map(b => {
+                            const priority = normalizeBudgetPriority(b.priority);
+                            const meta = BUDGET_PRIORITY_META[priority];
+                            const spent = transactions
+                                .filter(t => t.accountId === acc.id && t.budgetId === b.id)
+                                .reduce((s, t) => s + t.amount, 0);
+                            const remaining = b.limit - spent;
+                            const isLowBudget = remaining < (0.1 * b.limit); 
+                            const usagePerc = Math.min(100, Math.round((spent / b.limit) * 100));
 
-                        return `
-                            <div class="${cardBgClass} p-3 rounded-2xl border space-y-2 relative group/item">
-                                <div class="flex justify-between items-center text-[10px] font-bold">
-                                    <span class="truncate flex items-center gap-1">
-                                        ${isLowBudget ? '⚠️' : ''} ${b.name}
-                                    </span>
-                                    <div class="flex gap-2">
-                                        <button onclick="openEditBudgetModal(${acc.id}, ${b.id}, '${b.name.replace(/'/g, "\\'")}', ${b.limit})" class="text-slate-300 hover:text-indigo-500 text-[9px] font-black transition-colors">Edit</button>
-                                        <button onclick="deleteBudget(${acc.id}, ${b.id})" class="text-slate-300 hover:text-rose-500 text-[9px] font-black transition-colors">Hapus</button>
+                            const cardBgClass = isLowBudget ? 'bg-rose-50/75 border-rose-200 text-rose-800' : 'bg-slate-50 border-slate-100 text-slate-700';
+                            const progressBgClass = isLowBudget ? 'bg-rose-600' : meta.barClass;
+                            const textBadgeClass = isLowBudget ? 'text-rose-600' : 'text-slate-500';
+
+                            return `
+                                <div class="${cardBgClass} p-3 rounded-2xl border space-y-2 relative group/item">
+                                    <div class="flex justify-between items-center text-[10px] font-bold gap-2">
+                                        <span class="truncate flex items-center gap-1.5">
+                                            ${isLowBudget ? '⚠️' : ''} ${b.name}
+                                            <span class="px-1.5 py-0.5 rounded-md text-[8px] font-black uppercase ${meta.badgeClass}">${meta.label}</span>
+                                        </span>
+                                        <div class="flex gap-2 shrink-0">
+                                            <button onclick="openEditBudgetModal(${acc.id}, ${b.id}, '${b.name.replace(/'/g, "\\'")}', ${b.limit}, '${priority}')" class="text-slate-300 hover:text-indigo-500 text-[9px] font-black transition-colors">Edit</button>
+                                            <button onclick="deleteBudget(${acc.id}, ${b.id})" class="text-slate-300 hover:text-rose-500 text-[9px] font-black transition-colors">Hapus</button>
+                                        </div>
                                     </div>
+                                    <div class="w-full bg-slate-200 h-1.5 rounded-full overflow-hidden">
+                                        <div class="h-full ${progressBgClass}" style="width: ${usagePerc}%"></div>
+                                    </div>
+                                    <div class="flex justify-between text-[9px] font-bold ${textBadgeClass}">
+                                        <span>Pakai: ${formatIDR(spent)}</span>
+                                        <span>Limit: ${formatIDR(b.limit)}</span>
+                                    </div>
+                                    <div class="flex justify-between items-center text-[8px] text-slate-400">
+                                        <span>Dibuat: ${formatDate(b.createdAt)}</span>
+                                    </div>
+                                    ${isLowBudget ? `<div class="text-[8px] text-rose-600 font-extrabold uppercase tracking-wide">Sisa saku tipis (&lt;10%)!</div>` : ''}
                                 </div>
-                                <div class="w-full bg-slate-200 h-1.5 rounded-full overflow-hidden">
-                                    <div class="h-full ${progressBgClass}" style="width: ${usagePerc}%"></div>
-                                </div>
-                                <div class="flex justify-between text-[9px] font-bold ${textBadgeClass}">
-                                    <span>Pakai: ${formatIDR(spent)}</span>
-                                    <span>Limit: ${formatIDR(b.limit)}</span>
-                                </div>
-                                <div class="flex justify-between items-center text-[8px] text-slate-400">
-                                    <span>Dibuat: ${formatDate(b.createdAt)}</span>
-                                </div>
-                                ${isLowBudget ? `<div class="text-[8px] text-rose-600 font-extrabold uppercase tracking-wide">Sisa saku tipis (&lt;10%)!</div>` : ''}
-                            </div>
-                        `;
-                    }).join('');
+                            `;
+                        }).join('');
+                    }
                 } else {
                     budgetsListHtml = `<p class="text-xs text-slate-400 italic py-2">Belum ada anggaran ditambahkan.</p>`;
                 }
@@ -2351,7 +2508,10 @@ endif;
                             <span>${t.note}</span>
                         </td>
                         <td class="px-6 py-4 text-xs text-slate-500 font-medium">${t.accountName}</td>
-                        <td class="px-6 py-4"><span class="bg-slate-100 text-slate-700 px-2 py-1 rounded-lg text-[10px] font-bold">${t.budgetName || 'Bebas'}</span></td>
+                        <td class="px-6 py-4">
+                            <span class="bg-slate-100 text-slate-700 px-2 py-1 rounded-lg text-[10px] font-bold">${t.budgetName || 'Bebas'}</span>
+                            ${t.budgetName && t.budgetPriority ? `<span class="ml-1 px-1.5 py-0.5 rounded text-[8px] font-black uppercase ${BUDGET_PRIORITY_META[normalizeBudgetPriority(t.budgetPriority)].badgeClass}">${normalizeBudgetPriority(t.budgetPriority)}</span>` : ''}
+                        </td>
                         <td class="px-6 py-4"><span class="bg-indigo-50 text-indigo-700 px-2 py-0.5 rounded text-[10px] font-bold uppercase">${t.importance || 'Kebutuhan'}</span></td>
                         <td class="px-6 py-4 text-xs">
                             <span class="bg-slate-100 text-slate-700 px-2 py-1 rounded-lg font-bold">${catLabel}</span>
@@ -2883,6 +3043,12 @@ endif;
                 `;
             }
 
+            // Sebaran Prioritas Anggaran Ekosistem (Primer, Sekunder, Tersier)
+            const adminPrioGrid = document.getElementById('admin-priority-budgets-grid');
+            if (adminPrioGrid && d.eco_priority_budgets) {
+                adminPrioGrid.innerHTML = renderPrioritySummaryCards(d.eco_priority_budgets);
+            }
+
             // Tren 7 Hari — dari weekly_trend real di server (objek {tanggal: total})
             const weeklyChartContainer = document.getElementById('admin-weekly-chart');
             if (weeklyChartContainer) {
@@ -3246,6 +3412,23 @@ endif;
                     </div>
                 </div>
 
+                ${d.priority_budgets ? `
+                <div class="space-y-2 pt-1">
+                    <span class="text-[9px] text-slate-400 font-black uppercase">Alokasi Prioritas Anggaran</span>
+                    <div class="grid grid-cols-3 gap-2">
+                        ${BUDGET_PRIORITY_ORDER.map(p => {
+                            const meta = BUDGET_PRIORITY_META[p];
+                            const item = d.priority_budgets[p] || { limit: 0, spent: 0, count: 0 };
+                            return `
+                                <div class="${meta.cardClass} border rounded-xl p-2 text-center">
+                                    <span class="text-[9px] font-black uppercase block">${meta.label} (${item.count})</span>
+                                    <span class="text-[10px] font-bold text-slate-700 block">${formatIDR(item.limit)}</span>
+                                </div>
+                            `;
+                        }).join('')}
+                    </div>
+                </div>` : ''}
+
                 ${d.kategori_terbesar ? `
                 <div class="text-xs text-slate-500">
                     Kategori pengeluaran terbesar bulan ini: <span class="font-black text-slate-800">${d.kategori_terbesar}</span> (${formatIDR(d.kategori_terbesar_total)})
@@ -3260,8 +3443,12 @@ endif;
 
             const targetAcc = accounts.find(a => a.id === accountId);
             if(targetAcc && targetAcc.budgets && targetAcc.budgets.length > 0) {
+                const sortedBudgets = [...targetAcc.budgets].sort((a, b) =>
+                    BUDGET_PRIORITY_ORDER.indexOf(normalizeBudgetPriority(a.priority)) -
+                    BUDGET_PRIORITY_ORDER.indexOf(normalizeBudgetPriority(b.priority))
+                );
                 const optionsHtml = `<option value="free">Bebas (Tanpa Anggaran)</option>` + 
-                    targetAcc.budgets.map(b => `<option value="${b.id}">${b.name} (Limit: ${formatIDR(b.limit)})</option>`).join('');
+                    sortedBudgets.map(b => `<option value="${b.id}">[${normalizeBudgetPriority(b.priority)}] ${b.name} (Limit: ${formatIDR(b.limit)})</option>`).join('');
                 budgetSelect.innerHTML = optionsHtml;
             } else {
                 budgetSelect.innerHTML = `<option value="free">Bebas (Tanpa Anggaran)</option>`;
@@ -3329,6 +3516,7 @@ endif;
                                     id_buku: parseInt(b.buku_tabungan_id),
                                     name: b.nama_anggaran,
                                     limit: parseFloat(b.batas_limit),
+                                    priority: normalizeBudgetPriority(b.prioritas),
                                     spent: parseFloat(b.spent || 0),
                                     createdAt: b.created_at,
                                     updatedAt: b.updated_at
@@ -3351,6 +3539,7 @@ endif;
                             accountName: t.nama_buku,
                             budgetId: t.anggaran_id ? parseInt(t.anggaran_id) : 'free',
                             budgetName: t.nama_anggaran || '',
+                            budgetPriority: t.prioritas_anggaran || '',
                             categoryId: parseInt(t.kategori_id),
                             category: t.nama_kategori,
                             date: t.tanggal_transaksi,
