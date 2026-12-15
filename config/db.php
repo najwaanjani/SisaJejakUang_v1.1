@@ -1,13 +1,15 @@
 <?php
 // config/db.php
 
-$host = '127.0.0.1:3307';
-$db   = 'db_sisajejakuang';
+$host = 'localhost';
+$db   = 'sisajejakuang';
 $user = 'root';
-$pass = 'Najwa_mysql';
+$pass = '';
 $charset = 'utf8mb4';
 
-$dsn = "mysql:host=$host;dbname=$db;charset=$charset";
+$dsn = "mysql:host=$host;dbname=$db;charset=$charset";$user;$pass;
+
+$dsn = "mysql:host=$host;dbname=$db;charset=$charset";$user;$pass;
 $options = [
     PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
     PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
