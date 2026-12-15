@@ -919,25 +919,25 @@ endif;
                         <div class="glass-card p-6 rounded-3xl border-l-4 border-indigo-600 space-y-3">
                             <h4 class="font-bold flex items-center gap-2"><i data-lucide="pie-chart" class="w-5 h-5 text-indigo-600"></i> Kesehatan Finansial &amp; Kepatuhan Anggaran</h4>
                             <p class="text-xs text-slate-500 leading-relaxed">
-                                <b>Skor Kesehatan Finansial</b> (0–100) dihitung terpusat dari tiga indikator berbobot: <b>Ketahanan &amp; Kecukupan Saldo</b> (35%: rasio saldo awal <i>R</i>, ketahanan 60 hari <i>Q</i>, dan kecukupan dana terhadap sisa limit per buku <i>K</i>), <b>Kepatuhan Anggaran Berbobot Tingkat &amp; Laju</b> (40%: menggabungkan pemakaian aktual serta proyeksi akhir bulan mulai hari ke-5; anggaran tanpa tingkat otomatis memakai <b>Tersier</b>), serta <b>Komposisi Pengeluaran 30 Hari</b> (25%). Tersedia pelicinan awal bulan (hari 1–9), guardrail saldo habis (&le; 39), label keyakinan data (Rendah/Sedang/Tinggi), dan snapshot beku bulanan di `tb_skor_bulanan`. <b>Rasio Kepatuhan Anggaran</b> mengukur persentase pos anggaran bulan berjalan dengan pemakaian &le; limit efektif (termasuk rollover maks. 50% limit dasar).
+                                <b>Skor Kesehatan Finansial</b> (0–100) dihitung terpusat dari tiga indikator berbobot: <b>Ketahanan &amp; Kecukupan Saldo</b> (35%: rasio saldo awal <i>R</i>, ketahanan 60 hari <i>Q</i>, dan kecukupan dana terhadap sisa limit per buku <i>K</i>), <b>Kepatuhan Anggaran Berbobot Tingkat &amp; Laju</b> (40%: menggabungkan pemakaian aktual serta proyeksi akhir bulan mulai hari ke-5; anggaran tanpa tingkat otomatis memakai <b>Tersier</b>), serta <b>Komposisi Pengeluaran 30 Hari</b> (25%). Tersedia pelicinan awal bulan (hari 1–9), guardrail saldo habis (&le; 39), label keyakinan data (Rendah/Sedang/Tinggi), dan snapshot beku bulanan di <code>tb_skor_bulanan</code>. <b>Rasio Kepatuhan Anggaran</b> mengukur persentase pos anggaran bulan berjalan dengan pemakaian &le; limit efektif (termasuk rollover maks. 50% limit dasar).
                             </p>
                         </div>
                         <div class="glass-card p-6 rounded-3xl border-l-4 border-sky-600 space-y-3">
                             <h4 class="font-bold flex items-center gap-2"><i data-lucide="users" class="w-5 h-5 text-sky-600"></i> Audit Pengguna &amp; Pengangkatan Admin</h4>
                             <p class="text-xs text-slate-500 leading-relaxed">
-                                Tabel <b>Audit Pengguna</b> menampilkan lencana peran (<b>Super Admin</b>, <b>Admin</b>, <b>User</b>) dan status kesehatan finansial berbasis skor. Klik <b>Lihat Detail</b> untuk membuka ringkasan agregat tanpa transaksi individual. Khusus <b>Super Admin</b>, tombol <b>Jadikan Admin</b> tersedia pada baris pengguna biasa (`user`) untuk mengangkat menjadi admin dan tercatat otomatis di log sistem.
+                                Tabel <b>Audit Pengguna</b> menampilkan lencana peran (<b>Super Admin</b>, <b>Admin</b>, <b>User</b>) dan status kesehatan finansial berbasis skor. Klik <b>Lihat Detail</b> untuk membuka ringkasan agregat tanpa transaksi individual. Khusus <b>Super Admin</b>, tombol <b>Jadikan Admin</b> tersedia pada baris pengguna biasa (<code>user</code>) untuk mengangkat menjadi admin dan tercatat otomatis di log sistem.
                             </p>
                         </div>
                         <div class="glass-card p-6 rounded-3xl border-l-4 border-amber-600 space-y-3">
                             <h4 class="font-bold flex items-center gap-2"><i data-lucide="scroll-text" class="w-5 h-5 text-amber-600"></i> Log Aktivitas Sistem (Activity Log)</h4>
                             <p class="text-xs text-slate-500 leading-relaxed">
-                                Tabel <b>Log Audit Aktivitas</b> mencatat langsung dari tabel `tb_system_logs` di database — mencakup login/registrasi, edit buku tabungan, perubahan transaksi/anggaran/kategori/tingkat, pengangkatan admin, hingga akses ringkasan finansial pengguna.
+                                Tabel <b>Log Audit Aktivitas</b> mencatat langsung dari tabel <code>tb_system_logs</code> di database — mencakup login/registrasi, edit buku tabungan, perubahan transaksi/anggaran/kategori/tingkat, pengangkatan admin, hingga akses ringkasan finansial pengguna.
                             </p>
                         </div>
                         <div class="glass-card p-6 rounded-3xl border-l-4 border-rose-600 space-y-3">
                             <h4 class="font-bold flex items-center gap-2"><i data-lucide="database" class="w-5 h-5 text-rose-600"></i> Ekspor Database Asli (Live Dump)</h4>
                             <p class="text-xs text-slate-500 leading-relaxed">
-                                Tombol <b>Ekspor SQL</b> menghasilkan file `.sql` langsung dari seluruh tabel aktif saat ini (termasuk `tb_tingkat_anggaran`, `tb_periode_anggaran`, `tb_notifikasi`, `tb_skor_bulanan`, dan kolom `is_super_admin`), siap diimpor ke MySQL/MariaDB.
+                                Tombol <b>Ekspor SQL</b> menghasilkan file <code>.sql</code> langsung dari seluruh tabel aktif saat ini (termasuk <code>tb_tingkat_anggaran</code>, <code>tb_periode_anggaran</code>, <code>tb_notifikasi</code>, <code>tb_skor_bulanan</code>, dan kolom <code>is_super_admin</code>), siap diimpor ke MySQL/MariaDB.
                             </p>
                         </div>
                     </div>
