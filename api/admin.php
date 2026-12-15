@@ -156,6 +156,18 @@ try {
         }
         $complianceRate = $totalBudgets > 0 ? round(($compliantBudgets / $totalBudgets) * 100) : 100;
 
+        // Breakdown prioritas anggaran user (Primer, Sekunder, Tersier)
+        $stmtUserP = $pdo->prepare("
+            SELECT a.id, a.prioritas, a.batas_limit, COALESCE(SUM(t.nominal), 0) as spent
+            FROM tb_anggaran a
+            JOIN tb_buku_tabungan b ON a.buku_tabungan_id = b.id
+            LEFT JOIN tb_transaksi t ON t.anggaran_id = a.id
+            WHERE b.user_id = ?
+            GROUP BY a.id, a.prioritas, a.batas_limit
+        ");
+        $stmtUserP->execute([$targetId]);
+        $targetUserPBudgets = summarizeBudgetPriorities($stmtUserP->fetchAll());
+
         // WAJIB: catat setiap kali admin membuka ringkasan finansial seorang user
         writeLog($pdo, $_SESSION['name'] ?? 'Admin', "Membuka ringkasan finansial user \"{$targetUser['name']}\".");
 
@@ -172,7 +184,8 @@ try {
                 'health_score' => $healthScore,
                 'compliance_rate' => $complianceRate,
                 'total_budgets' => $totalBudgets,
-                'compliant_budgets' => $compliantBudgets
+                'compliant_budgets' => $compliantBudgets,
+                'priority_budgets' => $targetUserPBudgets
             ]
         ]);
         exit;

@@ -84,6 +84,15 @@ try {
         }
         $complianceRate = count($budgets) > 0 ? round(($compliantCount / count($budgets)) * 100) : 100;
 
+        // 5b. Sebaran Prioritas Anggaran Ekosistem (Primer, Sekunder, Tersier)
+        $stmtEcoP = $pdo->query("
+            SELECT a.id, a.prioritas, a.batas_limit, COALESCE(SUM(t.nominal), 0) as spent
+            FROM tb_anggaran a
+            LEFT JOIN tb_transaksi t ON t.anggaran_id = a.id
+            GROUP BY a.id, a.prioritas, a.batas_limit
+        ");
+        $ecoPriorityBudgets = summarizeBudgetPriorities($stmtEcoP->fetchAll());
+
         // 6. Penyerapan Fitur OCR (OCR rate)
         $stmt = $pdo->query("SELECT COUNT(id) as total FROM tb_transaksi WHERE input_method = 'ocr'");
         $ocrCount = (int) $stmt->fetch()['total'];
@@ -133,6 +142,7 @@ try {
                 'ocr_count' => $ocrCount,
                 'total_trx' => $totalTrx,
                 'importance_comparison' => $importanceComparison,
+                'eco_priority_budgets' => $ecoPriorityBudgets,
                 'weekly_trend' => $trendData
             ]
         ]);
@@ -165,6 +175,18 @@ try {
         ");
         $stmt->execute([$userId]);
         $totalBudgetLimits = (float) ($stmt->fetch()['total'] ?? 0);
+
+        // 3b. Rekapitulasi Anggaran per Tingkat Prioritas (Primer, Sekunder, Tersier)
+        $stmtUserP = $pdo->prepare("
+            SELECT a.id, a.prioritas, a.batas_limit, COALESCE(SUM(t.nominal), 0) as spent
+            FROM tb_anggaran a
+            JOIN tb_buku_tabungan b ON a.buku_tabungan_id = b.id
+            LEFT JOIN tb_transaksi t ON t.anggaran_id = a.id
+            WHERE b.user_id = ?
+            GROUP BY a.id, a.prioritas, a.batas_limit
+        ");
+        $stmtUserP->execute([$userId]);
+        $priorityBudgets = summarizeBudgetPriorities($stmtUserP->fetchAll());
 
         // 4. Saldo Awal Keseluruhan (Untuk Health Score)
         $stmt = $pdo->prepare("SELECT SUM(saldo_awal) as total FROM tb_buku_tabungan WHERE user_id = ?");
@@ -215,6 +237,7 @@ try {
                 'total_balance' => $totalBalance,
                 'monthly_expense' => $monthlyExpense,
                 'total_budget_limits' => $totalBudgetLimits,
+                'priority_budgets' => $priorityBudgets,
                 'initial_balance' => $initialBalance,
                 'health_score' => $healthScore,
                 'needs' => $needs,

@@ -34,6 +34,7 @@ CREATE TABLE `tb_anggaran` (
   `buku_tabungan_id` int NOT NULL,
   `nama_anggaran` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
   `batas_limit` decimal(15,2) NOT NULL DEFAULT '0.00',
+  `prioritas` enum('Primer','Sekunder','Tersier') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'Primer',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -121,6 +122,19 @@ CREATE TABLE `tb_user` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 --
+-- Table structure for table `tb_chat_messages`
+--
+
+CREATE TABLE `tb_chat_messages` (
+  `id` int NOT NULL,
+  `user_id` int NOT NULL,
+  `sender_role` enum('user','admin') COLLATE utf8mb4_unicode_ci NOT NULL,
+  `message` text COLLATE utf8mb4_unicode_ci NOT NULL,
+  `is_read` tinyint(1) NOT NULL DEFAULT '0',
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+--
 -- Indexes for dumped tables
 --
 
@@ -169,6 +183,14 @@ ALTER TABLE `tb_user`
   ADD UNIQUE KEY `email` (`email`);
 
 --
+-- Indexes for table `tb_chat_messages`
+--
+ALTER TABLE `tb_chat_messages`
+  ADD PRIMARY KEY (`id`),
+  ADD KEY `idx_chat_user_message` (`user_id`,`id`),
+  ADD KEY `idx_chat_user_unread` (`user_id`,`sender_role`,`is_read`);
+
+--
 -- AUTO_INCREMENT for dumped tables
 --
 
@@ -209,6 +231,12 @@ ALTER TABLE `tb_user`
   MODIFY `id` int NOT NULL AUTO_INCREMENT;
 
 --
+-- AUTO_INCREMENT for table `tb_chat_messages`
+--
+ALTER TABLE `tb_chat_messages`
+  MODIFY `id` int NOT NULL AUTO_INCREMENT;
+
+--
 -- Constraints for dumped tables
 --
 
@@ -238,6 +266,12 @@ ALTER TABLE `tb_transaksi`
   ADD CONSTRAINT `fk_transaksi_buku` FOREIGN KEY (`buku_tabungan_id`) REFERENCES `tb_buku_tabungan` (`id`) ON DELETE CASCADE,
   ADD CONSTRAINT `fk_transaksi_kategori` FOREIGN KEY (`kategori_id`) REFERENCES `tb_kategori` (`id`) ON DELETE CASCADE,
   ADD CONSTRAINT `fk_transaksi_user` FOREIGN KEY (`user_id`) REFERENCES `tb_user` (`id`) ON DELETE CASCADE;
+
+--
+-- Constraints for table `tb_chat_messages`
+--
+ALTER TABLE `tb_chat_messages`
+  ADD CONSTRAINT `fk_chat_messages_user` FOREIGN KEY (`user_id`) REFERENCES `tb_user` (`id`) ON DELETE CASCADE;
 COMMIT;
 
 /*!40101 SET CHARACTER_SET_CLIENT=@OLD_CHARACTER_SET_CLIENT */;
