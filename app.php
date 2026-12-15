@@ -1595,8 +1595,8 @@ endif;
 
                 const userPages = [
                     { id: 'dashboard', name: 'Dashboard', shortName: 'Beranda', icon: 'layout-dashboard', action: "showUserPage('dashboard')" },
-                    { id: 'accounts', name: 'Tabungan & Anggaran', shortName: 'Anggaran', icon: 'book-open', action: "showUserPage('accounts')" },
-                    { id: 'transactions', name: 'Transaksi & Kategori', shortName: 'Transaksi', icon: 'arrow-right-left', action: "showUserPage('transactions')" },
+                    { id: 'accounts', name: 'Tabungan', shortName: 'Anggaran', icon: 'book-open', action: "showUserPage('accounts')" },
+                    { id: 'transactions', name: 'Transaksi', shortName: 'Transaksi', icon: 'arrow-right-left', action: "showUserPage('transactions')" },
                     { id: 'notifications', name: 'Notifikasi', shortName: 'Notifikasi', icon: 'bell', action: "showUserPage('notifications')", badge: unreadCount },
                     { id: 'settings', name: 'Pengaturan Akun', shortName: 'Akun', icon: 'settings', action: "showUserPage('settings')" }
                 ];

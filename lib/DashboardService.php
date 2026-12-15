@@ -40,7 +40,7 @@ final class DashboardService
         // 4. Rerata kesehatan finansial (hanya dari user dengan skor tidak null)
         $scores = [];
         foreach ($userIds as $uid) {
-            $fh = FinancialHealthService::forUser($pdo, $uid, $today, false);
+            $fh = FinancialHealthService::forUser($pdo, $uid, $today, null, false);
             if ($fh['score'] !== null) {
                 $scores[] = (int) $fh['score'];
             }
@@ -134,7 +134,7 @@ final class DashboardService
         $monthStart = $today->format('Y-m-01');
         $nextMonthStart = (new DateTimeImmutable($monthStart, $tz))->modify('+1 month')->format('Y-m-d');
 
-        $health = FinancialHealthService::forUser($pdo, $userId, $today, true);
+        $health = FinancialHealthService::forUser($pdo, $userId, $today, null, true);
 
         $stmtBal = $pdo->prepare("SELECT COALESCE(SUM(saldo_saat_ini), 0), COALESCE(SUM(saldo_awal), 0) FROM tb_buku_tabungan WHERE user_id = ?");
         $stmtBal->execute([$userId]);
@@ -229,7 +229,7 @@ final class DashboardService
 
         foreach ($users as $u) {
             $uid = (int) $u['id'];
-            $fh = FinancialHealthService::forUser($pdo, $uid, $today, false);
+            $fh = FinancialHealthService::forUser($pdo, $uid, $today, null, false);
             $result[] = [
                 'id'            => $uid,
                 'name'          => (string) $u['name'],
@@ -266,7 +266,7 @@ final class DashboardService
             throw new RuntimeException('User tidak ditemukan.');
         }
 
-        $fh = FinancialHealthService::forUser($pdo, $targetId, $today, false);
+        $fh = FinancialHealthService::forUser($pdo, $targetId, $today, null, false);
 
         $stmtMonth = $pdo->prepare("
             SELECT COALESCE(SUM(t.nominal), 0)

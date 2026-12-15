@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 /**
- * Pembangun rekomendasi finansial berbasis aturan (maksimal 3 kalimat bahasa Indonesia).
+ * Pembangun rekomendasi finansial berbasis sumber poin hilang terbesar (maksimal 3 kalimat).
  * Kelas murni: tanpa DB atau session.
  */
 final class Recommendations
@@ -25,67 +25,92 @@ final class Recommendations
     }
 
     /**
-     * Membangun daftar rekomendasi maksimal 3 item diurutkan berdasarkan keparahan.
+     * Membangun daftar rekomendasi dari penyebab penurunan (>= 1 poin hilang) dan kondisi guardrail.
      *
      * @param array{
-     *   budgets?: array<int,array{nama:string,status_laju:string}>,
-     *   komposisi?: array<int,array{nama:string,porsi:float,batas_porsi:?float}>,
-     *   has_books?: bool,
-     *   saldo_sekarang?: float,
+     *   penyebab_turun?: array<int,array<string,mixed>>,
+     *   guardrail?: bool,
+     *   detail?: array{
+     *     saldo?: array{score:?float,r:?float,q:?float,k:?float},
+     *     anggaran?: array<int,array<string,mixed>>,
+     *     komposisi?: array<int,array<string,mixed>>
+     *   },
+     *   saldo_total?: float,
      *   pengeluaran_30h?: float
-     * } $ctx Konteks hasil perhitungan kesehatan finansial
+     * } $ctx Konteks hasil perhitungan FinancialHealth::calculate()
      * @return string[] Daftar rekomendasi (1..3 kalimat)
      */
     public static function build(array $ctx): array
     {
         $items = [];
-        $budgets = $ctx['budgets'] ?? [];
-        $komposisi = $ctx['komposisi'] ?? [];
-
-        // 1. Anggaran Terlampaui
-        foreach ($budgets as $b) {
-            if (($b['status_laju'] ?? '') === 'Terlampaui') {
-                $items[] = 'Anggaran ' . $b['nama'] . ' sudah melewati limit bulan ini.';
-                if (count($items) >= self::MAX_ITEMS) {
-                    return $items;
-                }
-            }
+        $guardrail = (bool) ($ctx['guardrail'] ?? false);
+        if ($guardrail) {
+            $items[] = 'Saldo Anda sudah habis.';
         }
 
-        // 2. Tingkat melebihi batas porsi
-        foreach ($komposisi as $t) {
-            $batas = $t['batas_porsi'] ?? null;
-            $porsi = (float) ($t['porsi'] ?? 0);
-            if ($batas !== null && $porsi > (float) $batas) {
-                $items[] = 'Pengeluaran ' . $t['nama'] . ' sudah ' . self::fmtPct($porsi)
-                    . '% dari total, melebihi batas ' . self::fmtPct((float) $batas) . '%.';
-                if (count($items) >= self::MAX_ITEMS) {
-                    return $items;
-                }
-            }
+        $penalties = $ctx['penyebab_turun'] ?? [];
+        $detail = $ctx['detail'] ?? [];
+        $budgetByName = [];
+        foreach ($detail['anggaran'] ?? [] as $b) {
+            $budgetByName[(string) ($b['nama'] ?? '')] = $b;
+        }
+        $kompByTier = [];
+        foreach ($detail['komposisi'] ?? [] as $t) {
+            $kompByTier[(string) ($t['tingkat'] ?? '')] = $t;
         }
 
-        // 3. Anggaran dengan laju Waspada / Kritis
-        foreach ($budgets as $b) {
-            $st = $b['status_laju'] ?? '';
-            if ($st === 'Kritis' || $st === 'Waspada') {
-                $items[] = 'Pengeluaran anggaran ' . $b['nama'] . ' diperkirakan melewati limit sebelum akhir bulan.';
-                if (count($items) >= self::MAX_ITEMS) {
-                    return $items;
-                }
+        foreach ($penalties as $p) {
+            if (count($items) >= self::MAX_ITEMS) {
+                break;
             }
-        }
+            if ((float) ($p['poin_hilang'] ?? 0.0) < 1.0) {
+                break;
+            }
 
-        // 4. Runway saldo < 30 hari
-        $hasBooks = (bool) ($ctx['has_books'] ?? false);
-        $saldo = (float) ($ctx['saldo_sekarang'] ?? 0);
-        $peng30 = (float) ($ctx['pengeluaran_30h'] ?? 0);
-        if ($hasBooks && $peng30 > 0) {
-            $harian = $peng30 / 30.0;
-            $runway = $saldo / $harian;
-            if ($runway < 30.0) {
-                $hari = max(0, (int) floor($runway));
-                $items[] = 'Saldo diperkirakan bertahan sekitar ' . $hari . ' hari dengan laju pengeluaran saat ini.';
+            $jenis = (string) ($p['jenis'] ?? '');
+            $sumber = (string) ($p['sumber'] ?? '');
+
+            if ($jenis === 'anggaran') {
+                $row = $budgetByName[$sumber] ?? null;
+                if (!$row) {
+                    continue;
+                }
+                $u = (float) ($row['u'] ?? 0.0);
+                if ($u >= 1.0) {
+                    $items[] = "Anggaran {$sumber} sudah melewati limit bulan ini.";
+                } else {
+                    $uPct = self::fmtPct($u * 100.0);
+                    $limitEfektif = (float) ($row['limit_efektif'] ?? 0.0);
+                    $proy = $row['proyeksi'] ?? null;
+                    $proyPct = ($proy !== null && $limitEfektif > 0.0)
+                        ? self::fmtPct(((float) $proy / $limitEfektif) * 100.0)
+                        : $uPct;
+                    $tingkat = (string) ($row['tingkat'] ?? 'Tersier');
+                    $items[] = "Anggaran {$sumber} ({$tingkat}) terpakai {$uPct}%, perkiraan akhir bulan {$proyPct}% dari limit.";
+                }
+            } elseif ($jenis === 'komposisi') {
+                $row = $kompByTier[$sumber] ?? null;
+                if (!$row || ($row['batas_porsi'] ?? null) === null) {
+                    continue;
+                }
+                $pPct = self::fmtPct((float) ($row['porsi'] ?? 0.0) * 100.0);
+                $bPct = self::fmtPct((float) $row['batas_porsi']);
+                $items[] = "Pengeluaran {$sumber} sudah {$pPct}% dari total 30 hari, melebihi batas {$bPct}%.";
+            } elseif ($jenis === 'saldo') {
+                $petunjuk = (string) ($p['petunjuk'] ?? 'Q');
+                if ($petunjuk === 'K') {
+                    $kPct = self::fmtPct((float) ($detail['saldo']['k'] ?? 0.0) * 100.0);
+                    $items[] = "Saldo baru menutup {$kPct}% dari sisa anggaran bulan ini.";
+                } elseif ($petunjuk === 'R') {
+                    $rPct = self::fmtPct((float) ($detail['saldo']['r'] ?? 0.0) * 100.0);
+                    $items[] = "Saldo tinggal {$rPct}% dari saldo awal bulan.";
+                } else {
+                    $saldo = max(0.0, (float) ($ctx['saldo_total'] ?? 0.0));
+                    $peng30 = max(0.0, (float) ($ctx['pengeluaran_30h'] ?? 0.0));
+                    $harian = $peng30 / 30.0;
+                    $hari = $harian > 0.0 ? max(0, (int) round($saldo / $harian)) : 0;
+                    $items[] = "Saldo diperkirakan bertahan sekitar {$hari} hari dengan laju pengeluaran saat ini.";
+                }
             }
         }
 

@@ -3,27 +3,29 @@ declare(strict_types=1);
 
 /**
  * Perhitungan rollover periode bulanan dan status laju pemakaian anggaran.
- * Kelas murni: tanpa DB atau session.
+ * Kelas murni: tanpa DB atau session; seluruh parameter diambil dari ScoringConfig / $cfg.
  */
 final class BudgetPeriod
 {
-    public const CAP_ROLLOVER = 0.5;
-    public const HARI_MIN_PROYEKSI = 5;
-    public const BATAS_KRITIS_LAJU = 1.2;
-
     /**
      * Menghitung sisa yang dibawa dan limit efektif untuk bulan berikutnya.
      *
-     * @param float $limitDasar       Limit dasar anggaran pada bulan baru
-     * @param float $limitEfektifLalu Limit efektif pada bulan sebelumnya
-     * @param float $terpakaiLalu     Total pemakaian pada bulan sebelumnya
+     * @param float      $limitDasar       Limit dasar anggaran pada bulan baru
+     * @param float      $limitEfektifLalu Limit efektif pada bulan sebelumnya
+     * @param float      $terpakaiLalu     Total pemakaian pada bulan sebelumnya
+     * @param float|null $cap              Rasio batas maksimum bawa sisa (default dari ScoringConfig)
      * @return array{bawa_sisa:float,limit_efektif:float}
      */
-    public static function next(float $limitDasar, float $limitEfektifLalu, float $terpakaiLalu): array
-    {
+    public static function next(
+        float $limitDasar,
+        float $limitEfektifLalu,
+        float $terpakaiLalu,
+        ?float $cap = null
+    ): array {
+        $capVal = $cap ?? (float) ScoringConfig::defaults()['cap_rollover'];
         $dasar = max(0.0, $limitDasar);
         $sisaLalu = max(0.0, $limitEfektifLalu - max(0.0, $terpakaiLalu));
-        $bawa = min($sisaLalu, self::CAP_ROLLOVER * $dasar);
+        $bawa = min($sisaLalu, $capVal * $dasar);
         $efektif = $dasar + $bawa;
 
         return [
@@ -86,26 +88,33 @@ final class BudgetPeriod
     /**
      * Menentukan status laju anggaran ('Normal', 'Waspada', 'Kritis', atau 'Terlampaui').
      *
-     * @param float $used        Pemakaian bulan berjalan
-     * @param float $limit       Limit efektif bulan berjalan
-     * @param int   $day         Hari berjalan dalam bulan
-     * @param int   $daysInMonth Jumlah hari dalam bulan berjalan
+     * @param float                  $used        Pemakaian bulan berjalan
+     * @param float                  $limit       Limit efektif bulan berjalan
+     * @param int                    $day         Hari berjalan dalam bulan
+     * @param int                    $daysInMonth Jumlah hari dalam bulan berjalan
+     * @param array<string,mixed>|null $cfg       Konfigurasi parameter rumus (opsional)
      * @return string 'Normal'|'Waspada'|'Kritis'|'Terlampaui'
      */
-    public static function paceStatus(float $used, float $limit, int $day, int $daysInMonth): string
-    {
+    public static function paceStatus(
+        float $used,
+        float $limit,
+        int $day,
+        int $daysInMonth,
+        ?array $cfg = null
+    ): string {
+        $cfg = $cfg ?? ScoringConfig::defaults();
         if ($limit <= 0) {
             return $used > 0 ? 'Terlampaui' : 'Normal';
         }
         if ($used >= $limit) {
             return 'Terlampaui';
         }
-        if ($day < self::HARI_MIN_PROYEKSI || $daysInMonth <= 0) {
+        if ($day < (int) $cfg['hari_min_proyeksi'] || $daysInMonth <= 0) {
             return 'Normal';
         }
 
         $proyeksi = self::projectedSpend($used, $day, $daysInMonth);
-        if ($proyeksi >= self::BATAS_KRITIS_LAJU * $limit) {
+        if ($proyeksi >= (float) $cfg['batas_kritis_laju'] * $limit) {
             return 'Kritis';
         }
         if ($proyeksi >= $limit) {

@@ -71,6 +71,36 @@ final class TingkatService
     }
 
     /**
+     * Mengambil ID tingkat fallback (bawaan bernama ScoringConfig['tingkat_fallback'], yaitu Tersier) milik user.
+     *
+     * @param PDO                      $pdo    Koneksi PDO
+     * @param int                      $userId ID pengguna
+     * @param array<string,mixed>|null $cfg    Konfigurasi parameter rumus
+     * @return int ID tingkat fallback
+     */
+    public static function fallbackTierId(PDO $pdo, int $userId, ?array $cfg = null): int
+    {
+        self::ensureDefaults($pdo, $userId);
+        $cfg = $cfg ?? ScoringConfig::defaults();
+        $fallbackName = (string) ($cfg['tingkat_fallback'] ?? 'Tersier');
+
+        $stmt = $pdo->prepare("
+            SELECT id FROM tb_tingkat_anggaran
+            WHERE user_id = ? AND nama_tingkat = ? AND is_default = 1
+            LIMIT 1
+        ");
+        $stmt->execute([$userId, $fallbackName]);
+        $id = $stmt->fetchColumn();
+        if ($id !== false) {
+            return (int) $id;
+        }
+
+        $stmtAny = $pdo->prepare("SELECT id FROM tb_tingkat_anggaran WHERE user_id = ? ORDER BY urutan DESC, id DESC LIMIT 1");
+        $stmtAny->execute([$userId]);
+        return (int) $stmtAny->fetchColumn();
+    }
+
+    /**
      * Mengambil seluruh daftar tingkat anggaran milik user, diurutkan menurut (urutan, id).
      *
      * @param PDO $pdo    Koneksi PDO

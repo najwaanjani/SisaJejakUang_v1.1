@@ -190,26 +190,32 @@ final class ServiceCoverageTest extends TestCase
 
         // Direct unit check of Recommendations priority and fallback branches
         $recs = Recommendations::build([
-            'budgets'         => [
-                ['nama' => 'Makan', 'status_laju' => 'Terlampaui'],
-                ['nama' => 'Main', 'status_laju' => 'Kritis'],
+            'penyebab_turun' => [
+                ['sumber' => 'Makan', 'jenis' => 'anggaran', 'poin_hilang' => 5.0],
+                ['sumber' => 'Main', 'jenis' => 'anggaran', 'poin_hilang' => 3.0],
+                ['sumber' => 'Tersier', 'jenis' => 'komposisi', 'poin_hilang' => 2.5],
             ],
-            'komposisi'       => [
-                ['nama' => 'Tersier', 'porsi' => 45.0, 'batas_porsi' => 20.0],
+            'guardrail' => false,
+            'detail'    => [
+                'saldo'     => ['score' => 100.0, 'r' => 1.0, 'q' => 1.0, 'k' => 1.0],
+                'anggaran'  => [
+                    ['nama' => 'Makan', 'tingkat' => 'Primer', 'u' => 1.2, 'limit_efektif' => 500000.0, 'proyeksi' => 900000.0],
+                    ['nama' => 'Main', 'tingkat' => 'Sekunder', 'u' => 0.7, 'limit_efektif' => 500000.0, 'proyeksi' => 700000.0],
+                ],
+                'komposisi' => [
+                    ['tingkat' => 'Tersier', 'porsi' => 0.45, 'batas_porsi' => 20.0],
+                ],
             ],
-            'has_books'       => true,
-            'saldo_sekarang'  => 100000.0,
+            'saldo_total'     => 100000.0,
             'pengeluaran_30h' => 300000.0,
         ]);
         $this->assertCount(3, $recs);
         $this->assertStringContainsString('Makan', $recs[0]);
 
         $healthyRecs = Recommendations::build([
-            'budgets'         => [],
-            'komposisi'       => [],
-            'has_books'       => true,
-            'saldo_sekarang'  => 5000000.0,
-            'pengeluaran_30h' => 100000.0,
+            'penyebab_turun' => [],
+            'guardrail'      => false,
+            'detail'         => ['saldo' => ['r' => 1.0, 'q' => 1.0, 'k' => 1.0], 'anggaran' => [], 'komposisi' => []],
         ]);
         $this->assertSame(['Kondisi keuangan Anda terkendali. Pertahankan kebiasaan ini.'], $healthyRecs);
     }

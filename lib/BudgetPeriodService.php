@@ -2,24 +2,32 @@
 declare(strict_types=1);
 
 /**
- * Pengelolaan periode bulanan dan rollover limit anggaran di database.
+ * Pengelolaan periode bulanan, rollover limit anggaran, dan snapshot skor bulanan di database.
  */
 final class BudgetPeriodService
 {
     /**
      * Memastikan seluruh anggaran milik user memiliki baris periode sampai bulan acuan,
-     * termasuk backfill bulan-bulan yang terlewat menggunakan rollover berantai.
+     * termasuk backfill bulan yang terlewat menggunakan rollover berantai, lalu memastikan
+     * snapshot skor bulanan hingga bulan sebelum $today tersimpan.
      *
-     * @param PDO                    $pdo    Koneksi PDO
-     * @param int                    $userId ID pengguna
-     * @param DateTimeImmutable|null $today  Tanggal acuan (default hari ini Asia/Jakarta)
+     * @param PDO                      $pdo    Koneksi PDO
+     * @param int                      $userId ID pengguna
+     * @param DateTimeImmutable|null   $today  Tanggal acuan (default hari ini Asia/Jakarta)
+     * @param array<string,mixed>|null $cfg    Konfigurasi parameter rumus
      * @return void
      */
-    public static function ensureForUser(PDO $pdo, int $userId, ?DateTimeImmutable $today = null): void
-    {
+    public static function ensureForUser(
+        PDO $pdo,
+        int $userId,
+        ?DateTimeImmutable $today = null,
+        ?array $cfg = null
+    ): void {
         $tz = new DateTimeZone('Asia/Jakarta');
         $today = $today ?? new DateTimeImmutable('today', $tz);
+        $cfg = $cfg ?? ScoringConfig::defaults();
         $targetKey = BudgetPeriod::periodKey($today);
+        $cap = (float) $cfg['cap_rollover'];
 
         $stmtBudgets = $pdo->prepare("
             SELECT a.id, a.batas_limit, a.created_at
@@ -30,84 +38,82 @@ final class BudgetPeriodService
         $stmtBudgets->execute([$userId]);
         $budgets = $stmtBudgets->fetchAll();
 
-        if ($budgets === []) {
-            return;
-        }
+        if ($budgets !== []) {
+            $stmtPeriods = $pdo->prepare("
+                SELECT periode, limit_dasar, bawa_sisa, limit_efektif
+                FROM tb_periode_anggaran
+                WHERE anggaran_id = ?
+                ORDER BY periode ASC
+            ");
+            $stmtInsert = $pdo->prepare("
+                INSERT IGNORE INTO tb_periode_anggaran (anggaran_id, periode, limit_dasar, bawa_sisa, limit_efektif)
+                VALUES (?, ?, ?, ?, ?)
+            ");
+            $stmtSpent = $pdo->prepare("
+                SELECT COALESCE(SUM(nominal), 0) AS total
+                FROM tb_transaksi
+                WHERE anggaran_id = ?
+                  AND tanggal_transaksi >= ?
+                  AND tanggal_transaksi < ?
+            ");
 
-        $stmtPeriods = $pdo->prepare("
-            SELECT periode, limit_dasar, bawa_sisa, limit_efektif
-            FROM tb_periode_anggaran
-            WHERE anggaran_id = ?
-            ORDER BY periode ASC
-        ");
-        $stmtInsert = $pdo->prepare("
-            INSERT IGNORE INTO tb_periode_anggaran (anggaran_id, periode, limit_dasar, bawa_sisa, limit_efektif)
-            VALUES (?, ?, ?, ?, ?)
-        ");
-        $stmtSpent = $pdo->prepare("
-            SELECT COALESCE(SUM(nominal), 0) AS total
-            FROM tb_transaksi
-            WHERE anggaran_id = ?
-              AND tanggal_transaksi >= ?
-              AND tanggal_transaksi < ?
-        ");
+            foreach ($budgets as $budget) {
+                $anggaranId = (int) $budget['id'];
+                $limitDasar = (float) $budget['batas_limit'];
 
-        foreach ($budgets as $budget) {
-            $anggaranId = (int) $budget['id'];
-            $limitDasar = (float) $budget['batas_limit'];
+                $stmtPeriods->execute([$anggaranId]);
+                $periods = $stmtPeriods->fetchAll();
 
-            $stmtPeriods->execute([$anggaranId]);
-            $periods = $stmtPeriods->fetchAll();
+                if ($periods === []) {
+                    $createdAt = new DateTimeImmutable((string) $budget['created_at'], $tz);
+                    $createdKey = BudgetPeriod::periodKey($createdAt);
+                    $firstKey = $createdKey <= $targetKey ? $createdKey : $targetKey;
 
-            if ($periods === []) {
-                // Bulan pertama anggaran dibuat: bawa_sisa = 0
-                $createdAt = new DateTimeImmutable((string) $budget['created_at'], $tz);
-                $createdKey = BudgetPeriod::periodKey($createdAt);
-                $firstKey = $createdKey <= $targetKey ? $createdKey : $targetKey;
+                    $stmtInsert->execute([$anggaranId, $firstKey, $limitDasar, 0.0, $limitDasar]);
+                    $lastKey = $firstKey;
+                    $lastEffective = $limitDasar;
+                } else {
+                    $last = null;
+                    foreach ($periods as $p) {
+                        if ($p['periode'] <= $targetKey) {
+                            $last = $p;
+                        }
+                    }
+                    if ($last === null) {
+                        $stmtInsert->execute([$anggaranId, $targetKey, $limitDasar, 0.0, $limitDasar]);
+                        continue;
+                    }
+                    $lastKey = (string) $last['periode'];
+                    $lastEffective = (float) $last['limit_efektif'];
+                }
 
-                $stmtInsert->execute([$anggaranId, $firstKey, $limitDasar, 0.0, $limitDasar]);
-                $lastKey = $firstKey;
-                $lastEffective = $limitDasar;
-            } else {
-                $last = null;
-                foreach ($periods as $p) {
-                    if ($p['periode'] <= $targetKey) {
-                        $last = $p;
+                if ($lastKey < $targetKey) {
+                    $months = BudgetPeriod::monthsBetween($lastKey, $targetKey);
+                    $count = count($months);
+                    for ($i = 1; $i < $count; $i++) {
+                        $prevKey = $months[$i - 1];
+                        $currKey = $months[$i];
+
+                        $prevStart = $prevKey . '-01';
+                        $prevNext = (new DateTimeImmutable($prevStart, $tz))->modify('+1 month')->format('Y-m-d');
+                        $stmtSpent->execute([$anggaranId, $prevStart, $prevNext]);
+                        $prevSpent = (float) $stmtSpent->fetchColumn();
+
+                        $calc = BudgetPeriod::next($limitDasar, $lastEffective, $prevSpent, $cap);
+                        $stmtInsert->execute([
+                            $anggaranId,
+                            $currKey,
+                            $limitDasar,
+                            $calc['bawa_sisa'],
+                            $calc['limit_efektif'],
+                        ]);
+                        $lastEffective = $calc['limit_efektif'];
                     }
                 }
-                if ($last === null) {
-                    // Seluruh baris periode berada di masa depan; inisialisasi targetKey dengan bawa = 0
-                    $stmtInsert->execute([$anggaranId, $targetKey, $limitDasar, 0.0, $limitDasar]);
-                    continue;
-                }
-                $lastKey = (string) $last['periode'];
-                $lastEffective = (float) $last['limit_efektif'];
-            }
-
-            if ($lastKey < $targetKey) {
-                $months = BudgetPeriod::monthsBetween($lastKey, $targetKey);
-                $count = count($months);
-                for ($i = 1; $i < $count; $i++) {
-                    $prevKey = $months[$i - 1];
-                    $currKey = $months[$i];
-
-                    $prevStart = $prevKey . '-01';
-                    $prevNext = (new DateTimeImmutable($prevStart, $tz))->modify('+1 month')->format('Y-m-d');
-                    $stmtSpent->execute([$anggaranId, $prevStart, $prevNext]);
-                    $prevSpent = (float) $stmtSpent->fetchColumn();
-
-                    $calc = BudgetPeriod::next($limitDasar, $lastEffective, $prevSpent);
-                    $stmtInsert->execute([
-                        $anggaranId,
-                        $currKey,
-                        $limitDasar,
-                        $calc['bawa_sisa'],
-                        $calc['limit_efektif'],
-                    ]);
-                    $lastEffective = $calc['limit_efektif'];
-                }
             }
         }
+
+        SkorBulananService::ensureSnapshots($pdo, $userId, $today, $cfg);
     }
 
     /**
