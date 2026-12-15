@@ -6,8 +6,15 @@ require_once __DIR__ . '/../lib/autoload.php';
 
 header('Content-Type: application/json');
 
-if (!isset($_SESSION['user_id']) || ($_SESSION['role'] ?? '') !== 'admin') {
-    echo json_encode(['status' => 'error', 'message' => 'Forbidden. Akses khusus Administrator.']);
+if (!isset($_SESSION['user_id'])) {
+    echo json_encode(['status' => 'error', 'message' => 'Unauthorized. Silakan login terlebih dahulu.']);
+    exit;
+}
+
+try {
+    $adminActor = AdminRoleService::requireAdminFromDb($pdo, (int) $_SESSION['user_id']);
+} catch (Throwable $e) {
+    echo json_encode(['status' => 'error', 'message' => $e->getMessage()]);
     exit;
 }
 
@@ -26,6 +33,21 @@ try {
         exit;
     }
 
+    if ($action === 'promote') {
+        $input = json_decode(file_get_contents('php://input'), true);
+        if (!is_array($input)) {
+            $input = $_POST;
+        }
+        $targetId = (int) ($input['id'] ?? $_GET['id'] ?? 0);
+        $promoted = AdminRoleService::promote($pdo, (int) $adminActor['id'], $targetId);
+        echo json_encode([
+            'status'  => 'success',
+            'message' => $promoted['name'] . ' berhasil diangkat menjadi admin.',
+            'data'    => $promoted,
+        ]);
+        exit;
+    }
+
     if ($action === 'user_summary') {
         $targetId = (int) ($_GET['id'] ?? 0);
         if ($targetId <= 0) {
@@ -33,7 +55,7 @@ try {
             exit;
         }
         $summary = DashboardService::adminUserSummary($pdo, $targetId);
-        SystemLogger::write($pdo, (string) ($_SESSION['name'] ?? 'Admin'), "Membuka ringkasan finansial user \"{$summary['name']}\".");
+        SystemLogger::write($pdo, (string) ($adminActor['name'] ?? 'Admin'), "Membuka ringkasan finansial user \"{$summary['name']}\".");
         echo json_encode(['status' => 'success', 'data' => $summary]);
         exit;
     }
@@ -48,6 +70,7 @@ try {
             'tb_kategori',
             'tb_transaksi',
             'tb_notifikasi',
+            'tb_skor_bulanan',
             'tb_system_logs',
         ];
 

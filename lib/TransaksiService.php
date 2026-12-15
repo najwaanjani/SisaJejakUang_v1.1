@@ -2,15 +2,14 @@
 declare(strict_types=1);
 
 /**
- * Pengelolaan CRUD transaksi pengeluaran secara atomik, termasuk validasi periode,
- * penyimpanan struk ke uploads/receipts/, penyesuaian saldo, dan evaluasi notifikasi.
+ * Pengelolaan CRUD transaksi pengeluaran secara atomik (v2 §6.6):
+ * mengizinkan transaksi di bulan mana pun sejak bulan pembuatan buku hingga hari ini,
+ * menjaga periode lampau dan snapshot skor tetap beku, serta mengevaluasi notifikasi hanya di bulan berjalan.
  */
 final class TransaksiService
 {
-    public const ALLOW_BACKDATE_CLOSED_PERIOD = false;
-
     /**
-     * Memvalidasi format tanggal dan memastikan tanggal berada dalam bulan berjalan serta tidak di masa depan.
+     * Memvalidasi format tanggal 'YYYY-MM-DD' dan memastikan tidak berada di masa depan.
      *
      * @param string                 $tanggal Tanggal format 'YYYY-MM-DD'
      * @param DateTimeImmutable|null $today   Tanggal acuan (default hari ini Asia/Jakarta)
@@ -25,13 +24,6 @@ final class TransaksiService
         $d = DateTimeImmutable::createFromFormat('!Y-m-d', $tanggal, $tz);
         if (!$d || $d->format('Y-m-d') !== $tanggal) {
             throw new InvalidArgumentException('Format tanggal transaksi tidak valid.');
-        }
-
-        if (!self::ALLOW_BACKDATE_CLOSED_PERIOD) {
-            $monthStart = $today->format('Y-m-01');
-            if ($tanggal < $monthStart) {
-                throw new InvalidArgumentException('Transaksi pada bulan yang sudah ditutup tidak dapat ditambahkan atau diubah.');
-            }
         }
 
         if ($tanggal > $today->format('Y-m-d')) {
@@ -80,13 +72,15 @@ final class TransaksiService
     }
 
     /**
-     * Memvalidasi kepemilikan kategori dan anggaran terhadap user serta buku tabungan.
+     * Memvalidasi kepemilikan kategori, kepemilikan anggaran pada buku yang sama,
+     * serta memastikan anggaran sudah memiliki periode pada bulan transaksi (v2 §6.6).
      *
      * @param PDO      $pdo            Koneksi PDO
      * @param int      $userId         ID pengguna
      * @param int      $bukuTabunganId ID buku tabungan
      * @param int      $kategoriId     ID kategori
      * @param int|null $anggaranId     ID anggaran (opsional)
+     * @param string   $tanggal        Tanggal transaksi tervalidasi ('YYYY-MM-DD')
      * @return void
      */
     private static function validateReferences(
@@ -94,7 +88,8 @@ final class TransaksiService
         int $userId,
         int $bukuTabunganId,
         int $kategoriId,
-        ?int $anggaranId
+        ?int $anggaranId,
+        string $tanggal
     ): void {
         $stmtCat = $pdo->prepare("SELECT id FROM tb_kategori WHERE id = ? AND (user_id IS NULL OR user_id = ?)");
         $stmtCat->execute([$kategoriId, $userId]);
@@ -104,15 +99,42 @@ final class TransaksiService
 
         if ($anggaranId !== null) {
             $stmtAng = $pdo->prepare("
-                SELECT a.id
+                SELECT a.id, a.created_at,
+                       (SELECT MIN(p.periode) FROM tb_periode_anggaran p WHERE p.anggaran_id = a.id) AS periode_pertama
                 FROM tb_anggaran a
                 JOIN tb_buku_tabungan b ON a.buku_tabungan_id = b.id
                 WHERE a.id = ? AND a.buku_tabungan_id = ? AND b.user_id = ?
             ");
             $stmtAng->execute([$anggaranId, $bukuTabunganId, $userId]);
-            if (!$stmtAng->fetch()) {
+            $ang = $stmtAng->fetch();
+            if (!$ang) {
                 throw new InvalidArgumentException('Anggaran tidak ditemukan pada buku tabungan yang dipilih.');
             }
+
+            $trxPeriode = substr($tanggal, 0, 7);
+            $periodePertama = $ang['periode_pertama'] !== null
+                ? (string) $ang['periode_pertama']
+                : substr((string) $ang['created_at'], 0, 7);
+
+            if ($trxPeriode < $periodePertama) {
+                throw new InvalidArgumentException("Anggaran belum ada pada bulan transaksi. Pilih 'Bebas'.");
+            }
+        }
+    }
+
+    /**
+     * Memastikan tanggal transaksi tidak mendahului bulan pembuatan buku tabungan.
+     *
+     * @param string $tanggal       Tanggal transaksi ('YYYY-MM-DD')
+     * @param string $bookCreatedAt Timestamp pembuatan buku tabungan
+     * @return void
+     */
+    private static function validateBookMonth(string $tanggal, string $bookCreatedAt): void
+    {
+        $trxPeriode = substr($tanggal, 0, 7);
+        $bookPeriode = substr($bookCreatedAt, 0, 7);
+        if ($trxPeriode < $bookPeriode) {
+            throw new InvalidArgumentException('Tanggal transaksi tidak boleh sebelum bulan pembuatan buku tabungan.');
         }
     }
 
@@ -160,7 +182,7 @@ final class TransaksiService
     }
 
     /**
-     * Mencatat transaksi baru secara atomik, memotong saldo buku, dan mengevaluasi notifikasi.
+     * Mencatat transaksi baru secara atomik, memotong saldo buku, dan mengevaluasi notifikasi bila di bulan berjalan.
      *
      * @param PDO                    $pdo        Koneksi PDO
      * @param int                    $userId     ID pengguna
@@ -195,7 +217,7 @@ final class TransaksiService
         }
 
         $tanggal = self::validateDate($tanggalRaw, $today);
-        self::validateReferences($pdo, $userId, $bukuTabunganId, $kategoriId, $anggaranId);
+        self::validateReferences($pdo, $userId, $bukuTabunganId, $kategoriId, $anggaranId, $tanggal);
         $buktiPath = self::saveReceipt($input['bukti_pengeluaran'] ?? null);
 
         $actor = $actorEmail ?? ("user:{$userId}");
@@ -207,12 +229,14 @@ final class TransaksiService
         }
 
         try {
-            $stmtBook = $pdo->prepare("SELECT nama_buku, saldo_saat_ini FROM tb_buku_tabungan WHERE id = ? AND user_id = ? FOR UPDATE");
+            $stmtBook = $pdo->prepare("SELECT nama_buku, saldo_saat_ini, created_at FROM tb_buku_tabungan WHERE id = ? AND user_id = ? FOR UPDATE");
             $stmtBook->execute([$bukuTabunganId, $userId]);
             $book = $stmtBook->fetch();
             if (!$book) {
                 throw new RuntimeException('Buku tabungan tidak ditemukan.');
             }
+
+            self::validateBookMonth($tanggal, (string) $book['created_at']);
 
             if ($nominal > (float) $book['saldo_saat_ini']) {
                 throw new InvalidArgumentException('Saldo buku tabungan tidak mencukupi untuk transaksi ini.');
@@ -260,7 +284,8 @@ final class TransaksiService
 
         BudgetPeriodService::ensureForUser($pdo, $userId, $today);
         $newNotifications = [];
-        if ($anggaranId !== null) {
+        $currentPeriode = BudgetPeriod::periodKey($today);
+        if ($anggaranId !== null && substr($tanggal, 0, 7) === $currentPeriode) {
             $newNotifications = NotificationService::evaluateBudget($pdo, $userId, $anggaranId, $today);
         }
 
@@ -313,7 +338,7 @@ final class TransaksiService
         }
 
         $tanggal = self::validateDate($tanggalRaw, $today);
-        self::validateReferences($pdo, $userId, $bukuTabunganId, $kategoriId, $anggaranId);
+        self::validateReferences($pdo, $userId, $bukuTabunganId, $kategoriId, $anggaranId, $tanggal);
 
         $buktiProvided = array_key_exists('bukti_pengeluaran', $input);
         $buktiPath = $buktiProvided ? self::saveReceipt($input['bukti_pengeluaran']) : null;
@@ -329,7 +354,6 @@ final class TransaksiService
         $oldAnggaranId = null;
 
         try {
-            // 1. Kunci transaksi lama + cek kepemilikan lewat JOIN tb_buku_tabungan
             $stmtOld = $pdo->prepare("
                 SELECT t.*, b.saldo_saat_ini AS old_book_saldo
                 FROM tb_transaksi t
@@ -343,23 +367,19 @@ final class TransaksiService
                 throw new RuntimeException('Transaksi tidak ditemukan atau bukan milik Anda.');
             }
 
-            if (!self::ALLOW_BACKDATE_CLOSED_PERIOD && (string) $oldTrx['tanggal_transaksi'] < $today->format('Y-m-01')) {
-                throw new InvalidArgumentException('Transaksi bulan yang sudah ditutup tidak dapat diubah atau dihapus.');
-            }
-
             $oldBukuId = (int) $oldTrx['buku_tabungan_id'];
             $oldNominal = (float) $oldTrx['nominal'];
             $oldAnggaranId = $oldTrx['anggaran_id'] !== null ? (int) $oldTrx['anggaran_id'] : null;
             $finalBuktiPath = $buktiProvided ? $buktiPath : $oldTrx['bukti_pengeluaran'];
 
-            // 2. Kunci buku tabungan yang terlibat & hitung penyesuaian saldo
             if ($oldBukuId === $bukuTabunganId) {
-                $stmtBook = $pdo->prepare("SELECT saldo_saat_ini FROM tb_buku_tabungan WHERE id = ? AND user_id = ? FOR UPDATE");
+                $stmtBook = $pdo->prepare("SELECT saldo_saat_ini, created_at FROM tb_buku_tabungan WHERE id = ? AND user_id = ? FOR UPDATE");
                 $stmtBook->execute([$bukuTabunganId, $userId]);
                 $bookRow = $stmtBook->fetch();
                 if (!$bookRow) {
                     throw new RuntimeException('Buku tabungan tidak ditemukan.');
                 }
+                self::validateBookMonth($tanggal, (string) $bookRow['created_at']);
                 $newSaldo = (float) $bookRow['saldo_saat_ini'] + $oldNominal - $nominal;
                 if ($newSaldo < 0) {
                     throw new InvalidArgumentException('Saldo buku tabungan tidak mencukupi untuk transaksi ini.');
@@ -367,22 +387,22 @@ final class TransaksiService
             } else {
                 $idsToLock = [$oldBukuId, $bukuTabunganId];
                 sort($idsToLock);
-                $stmtLock = $pdo->prepare("SELECT id, saldo_saat_ini FROM tb_buku_tabungan WHERE id IN (?, ?) AND user_id = ? FOR UPDATE");
+                $stmtLock = $pdo->prepare("SELECT id, saldo_saat_ini, created_at FROM tb_buku_tabungan WHERE id IN (?, ?) AND user_id = ? FOR UPDATE");
                 $stmtLock->execute([$idsToLock[0], $idsToLock[1], $userId]);
                 $lockedBooks = [];
                 foreach ($stmtLock->fetchAll() as $lb) {
-                    $lockedBooks[(int) $lb['id']] = (float) $lb['saldo_saat_ini'];
+                    $lockedBooks[(int) $lb['id']] = $lb;
                 }
                 if (!isset($lockedBooks[$bukuTabunganId], $lockedBooks[$oldBukuId])) {
                     throw new RuntimeException('Buku tabungan tidak ditemukan.');
                 }
-                $newBookSaldo = $lockedBooks[$bukuTabunganId] - $nominal;
+                self::validateBookMonth($tanggal, (string) $lockedBooks[$bukuTabunganId]['created_at']);
+                $newBookSaldo = (float) $lockedBooks[$bukuTabunganId]['saldo_saat_ini'] - $nominal;
                 if ($newBookSaldo < 0) {
                     throw new InvalidArgumentException('Saldo buku tabungan tujuan tidak mencukupi untuk transaksi ini.');
                 }
             }
 
-            // 3. UPDATE tb_transaksi (ID TETAP)
             $stmtUpdTrx = $pdo->prepare("
                 UPDATE tb_transaksi
                 SET buku_tabungan_id = ?, anggaran_id = ?, kategori_id = ?, tanggal_transaksi = ?,
@@ -405,7 +425,6 @@ final class TransaksiService
                 $afterUpdateHook($pdo);
             }
 
-            // 4. UPDATE saldo buku tabungan terkait
             if ($oldBukuId === $bukuTabunganId) {
                 $delta = $oldNominal - $nominal;
                 $stmtBal = $pdo->prepare("UPDATE tb_buku_tabungan SET saldo_saat_ini = saldo_saat_ini + ? WHERE id = ?");
@@ -439,10 +458,13 @@ final class TransaksiService
 
         BudgetPeriodService::ensureForUser($pdo, $userId, $today);
         $newNotifications = [];
-        $evalIds = array_values(array_unique(array_filter([$anggaranId, $oldAnggaranId])));
-        foreach ($evalIds as $aid) {
-            foreach (NotificationService::evaluateBudget($pdo, $userId, (int) $aid, $today) as $n) {
-                $newNotifications[] = $n;
+        $currentPeriode = BudgetPeriod::periodKey($today);
+        if (substr($tanggal, 0, 7) === $currentPeriode) {
+            $evalIds = array_values(array_unique(array_filter([$anggaranId, $oldAnggaranId])));
+            foreach ($evalIds as $aid) {
+                foreach (NotificationService::evaluateBudget($pdo, $userId, (int) $aid, $today) as $n) {
+                    $newNotifications[] = $n;
+                }
             }
         }
 
@@ -456,6 +478,7 @@ final class TransaksiService
 
     /**
      * Menghapus transaksi secara atomik dan mengembalikan saldo buku tabungan terkait.
+     * Berlaku untuk transaksi bulan berjalan maupun bulan lampau (tidak mengubah snapshot atau periode lampau).
      *
      * @param PDO                    $pdo        Koneksi PDO
      * @param int                    $userId     ID pengguna
@@ -475,10 +498,7 @@ final class TransaksiService
             throw new InvalidArgumentException('ID transaksi tidak valid.');
         }
 
-        $tz = new DateTimeZone('Asia/Jakarta');
-        $today = $today ?? new DateTimeImmutable('today', $tz);
         $actor = $actorEmail ?? ("user:{$userId}");
-
         $useNestedSavepoint = $pdo->inTransaction();
         if ($useNestedSavepoint) {
             $pdo->exec('SAVEPOINT sp_trx_delete');
@@ -488,7 +508,7 @@ final class TransaksiService
 
         try {
             $stmt = $pdo->prepare("
-                SELECT t.id, t.buku_tabungan_id, t.nominal, t.keterangan, t.tanggal_transaksi
+                SELECT t.id, t.buku_tabungan_id, t.nominal, t.keterangan
                 FROM tb_transaksi t
                 JOIN tb_buku_tabungan b ON t.buku_tabungan_id = b.id
                 WHERE t.id = ? AND b.user_id = ?
@@ -498,10 +518,6 @@ final class TransaksiService
             $trx = $stmt->fetch();
             if (!$trx) {
                 throw new RuntimeException('Transaksi tidak ditemukan atau bukan milik Anda.');
-            }
-
-            if (!self::ALLOW_BACKDATE_CLOSED_PERIOD && (string) $trx['tanggal_transaksi'] < $today->format('Y-m-01')) {
-                throw new InvalidArgumentException('Transaksi bulan yang sudah ditutup tidak dapat diubah atau dihapus.');
             }
 
             $nominal = (float) $trx['nominal'];

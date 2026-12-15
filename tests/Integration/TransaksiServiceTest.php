@@ -235,18 +235,117 @@ final class TransaksiServiceTest extends TestCase
         ], null, $today);
     }
 
-    public function testScenario53DateOutsideCurrentMonthRejected(): void
+    public function testScenarioL7ToL12DateValidationsAndPastMonthCrud(): void
     {
-        $s = $this->seedData('t53@example.com');
+        $uid = $this->createUserWithBookCreatedAt('tl712@example.com', '2026-10-01 08:00:00', 2000000.0);
+        $this->pdo->prepare("INSERT INTO tb_kategori (user_id, nama_kategori, jenis_kategori) VALUES (?, 'Umum', 'kustom')")->execute([$uid]);
+        $katId = (int) $this->pdo->lastInsertId();
+
+        // Buku A dari Okt, anggaran Makan baru dibuat Des 2026 (periode_pertama = '2026-12')
+        $bukuA = (int) $this->pdo->query("SELECT id FROM tb_buku_tabungan WHERE user_id = {$uid} LIMIT 1")->fetchColumn();
+        $ang = AnggaranService::create($this->pdo, $uid, $bukuA, 'Makan', 500000.0, null, null, new DateTimeImmutable('2026-12-01'));
         $today = new DateTimeImmutable('2026-12-15');
 
-        $this->expectException(InvalidArgumentException::class);
-        TransaksiService::create($this->pdo, $s['uid'], [
-            'buku_tabungan_id'  => $s['buku1'],
-            'kategori_id'       => $s['katId'],
-            'tanggal_transaksi' => '2026-11-30',
-            'keterangan'        => 'Bulan Tutup',
-            'nominal'           => 50000,
+        // L7: Tanggal masa depan ditolak
+        $futureRejected = false;
+        try {
+            TransaksiService::create($this->pdo, $uid, [
+                'buku_tabungan_id'  => $bukuA,
+                'kategori_id'       => $katId,
+                'tanggal_transaksi' => '2026-12-16',
+                'keterangan'        => 'Besok',
+                'nominal'           => 50000,
+            ], null, $today);
+        } catch (InvalidArgumentException $e) {
+            $futureRejected = true;
+        }
+        $this->assertTrue($futureRejected);
+
+        // L8: Tanggal sebelum bulan pembuatan buku (Sep < Okt) ditolak
+        $beforeBookRejected = false;
+        try {
+            TransaksiService::create($this->pdo, $uid, [
+                'buku_tabungan_id'  => $bukuA,
+                'kategori_id'       => $katId,
+                'tanggal_transaksi' => '2026-09-30',
+                'keterangan'        => 'Sebelum Buku',
+                'nominal'           => 50000,
+            ], null, $today);
+        } catch (InvalidArgumentException $e) {
+            $beforeBookRejected = true;
+        }
+        $this->assertTrue($beforeBookRejected);
+
+        // L9: Anggaran tanpa periode pada bulan transaksi (Nov < Des) ditolak
+        $noPeriodRejected = false;
+        try {
+            TransaksiService::create($this->pdo, $uid, [
+                'buku_tabungan_id'  => $bukuA,
+                'anggaran_id'       => $ang['id'],
+                'kategori_id'       => $katId,
+                'tanggal_transaksi' => '2026-11-15',
+                'keterangan'        => 'Nov Pakai Anggaran Des',
+                'nominal'           => 50000,
+            ], null, $today);
+        } catch (InvalidArgumentException $e) {
+            $noPeriodRejected = str_contains($e->getMessage(), "Pilih 'Bebas'");
+        }
+        $this->assertTrue($noPeriodRejected);
+
+        // L10: Tambah & ubah transaksi di bulan lampau (Nov) diterima sebagai Bebas, saldo benar
+        $pastTrx = TransaksiService::create($this->pdo, $uid, [
+            'buku_tabungan_id'  => $bukuA,
+            'kategori_id'       => $katId,
+            'tanggal_transaksi' => '2026-11-20',
+            'keterangan'        => 'Makan Nov',
+            'nominal'           => 100000,
         ], null, $today);
+        $this->assertEqualsWithDelta(1900000.0, $this->getBookBalance($bukuA), 0.01);
+
+        TransaksiService::update($this->pdo, $uid, $pastTrx['id'], [
+            'buku_tabungan_id'  => $bukuA,
+            'kategori_id'       => $katId,
+            'tanggal_transaksi' => '2026-11-21',
+            'keterangan'        => 'Makan Nov Revisi',
+            'nominal'           => 150000,
+        ], null, $today);
+        $this->assertEqualsWithDelta(1850000.0, $this->getBookBalance($bukuA), 0.01);
+
+        // L11: Pindah tanggal transaksi dari Nov ke Des (kini boleh memakai anggaran Des)
+        TransaksiService::update($this->pdo, $uid, $pastTrx['id'], [
+            'buku_tabungan_id'  => $bukuA,
+            'anggaran_id'       => $ang['id'],
+            'kategori_id'       => $katId,
+            'tanggal_transaksi' => '2026-12-05',
+            'keterangan'        => 'Pindah ke Des',
+            'nominal'           => 150000,
+        ], null, $today);
+        $stmtTgl = $this->pdo->prepare("SELECT tanggal_transaksi, anggaran_id FROM tb_transaksi WHERE id = ?");
+        $stmtTgl->execute([$pastTrx['id']]);
+        $moved = $stmtTgl->fetch();
+        $this->assertSame('2026-12-05', $moved['tanggal_transaksi']);
+        $this->assertSame((string) $ang['id'], (string) $moved['anggaran_id']);
+
+        // Pindah kembali ke Nov (Bebas) lalu L12: hapus transaksi bulan lampau mengembalikan saldo
+        TransaksiService::update($this->pdo, $uid, $pastTrx['id'], [
+            'buku_tabungan_id'  => $bukuA,
+            'kategori_id'       => $katId,
+            'tanggal_transaksi' => '2026-11-22',
+            'keterangan'        => 'Balik Nov',
+            'nominal'           => 150000,
+        ], null, $today);
+        TransaksiService::delete($this->pdo, $uid, $pastTrx['id'], null, $today);
+        $this->assertEqualsWithDelta(2000000.0, $this->getBookBalance($bukuA), 0.01);
+    }
+
+    private function createUserWithBookCreatedAt(string $email, string $createdAt, float $saldo): int
+    {
+        $this->pdo->prepare("INSERT INTO tb_user (name, email, password, role, created_at) VALUES ('Trx L', ?, 'hash', 'user', ?)")
+            ->execute([$email, $createdAt]);
+        $uid = (int) $this->pdo->lastInsertId();
+        TingkatService::seedDefaults($this->pdo, $uid);
+        $this->pdo->prepare("INSERT INTO tb_buku_tabungan (user_id, nama_buku, saldo_awal, saldo_saat_ini, created_at) VALUES (?, 'Utama', ?, ?, ?)")
+            ->execute([$uid, $saldo, $saldo, $createdAt]);
+        return $uid;
     }
 }

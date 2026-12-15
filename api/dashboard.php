@@ -12,16 +12,11 @@ if (!isset($_SESSION['user_id'])) {
 }
 
 $userId = (int) $_SESSION['user_id'];
-$role = (string) $_SESSION['role'];
 $mode = $_GET['mode'] ?? 'user';
-
-if ($mode === 'admin' && $role !== 'admin') {
-    echo json_encode(['status' => 'error', 'message' => 'Forbidden. Akses khusus Administrator.']);
-    exit;
-}
 
 try {
     if ($mode === 'admin') {
+        AdminRoleService::requireAdminFromDb($pdo, $userId);
         $data = DashboardService::adminOverview($pdo);
         echo json_encode(['status' => 'success', 'data' => $data]);
         exit;

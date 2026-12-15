@@ -184,4 +184,35 @@ final class NotificationServiceTest extends TestCase
         $this->assertFalse(NotificationService::delete($this->pdo, $s2['uid'], $notifId));
         $this->assertCount(1, NotificationService::list($this->pdo, $s1['uid']));
     }
+
+    public function testScenarioK8PastMonthTransactionDoesNotTriggerNotification(): void
+    {
+        $this->pdo->prepare("INSERT INTO tb_user (name, email, password, role, created_at) VALUES ('K8 User', 'k8@example.com', 'hash', 'user', '2026-11-01 08:00:00')")
+            ->execute();
+        $uid = (int) $this->pdo->lastInsertId();
+        TingkatService::seedDefaults($this->pdo, $uid);
+
+        $this->pdo->prepare("INSERT INTO tb_buku_tabungan (user_id, nama_buku, saldo_awal, saldo_saat_ini, created_at) VALUES (?, 'Utama', 5000000, 5000000, '2026-11-01 08:00:00')")
+            ->execute([$uid]);
+        $bukuId = (int) $this->pdo->lastInsertId();
+
+        $this->pdo->prepare("INSERT INTO tb_kategori (user_id, nama_kategori, jenis_kategori) VALUES (?, 'Umum', 'kustom')")->execute([$uid]);
+        $katId = (int) $this->pdo->lastInsertId();
+
+        $ang = AnggaranService::create($this->pdo, $uid, $bukuId, 'Makan', 500000.0, null, null, new DateTimeImmutable('2026-11-01'));
+        BudgetPeriodService::ensureForUser($this->pdo, $uid, new DateTimeImmutable('2026-12-15'));
+
+        // Transaksi 110% limit bertanggal November 2026 saat hari acuan Desember 2026 -> tidak boleh memicu notifikasi
+        $res = TransaksiService::create($this->pdo, $uid, [
+            'buku_tabungan_id'  => $bukuId,
+            'anggaran_id'       => $ang['id'],
+            'kategori_id'       => $katId,
+            'tanggal_transaksi' => '2026-11-20',
+            'keterangan'        => 'Makan Lampau',
+            'nominal'           => 550000,
+        ], null, new DateTimeImmutable('2026-12-15'));
+
+        $this->assertCount(0, $res['new_notifications']);
+        $this->assertCount(0, NotificationService::list($this->pdo, $uid));
+    }
 }

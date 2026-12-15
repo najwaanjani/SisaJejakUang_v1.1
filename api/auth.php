@@ -32,6 +32,7 @@ try {
             $_SESSION['name'] = (string) $user['name'];
             $_SESSION['email'] = (string) $user['email'];
             $_SESSION['role'] = (string) $user['role'];
+            $_SESSION['is_super_admin'] = (int) ($user['is_super_admin'] ?? 0);
 
             if ($user['role'] === 'user') {
                 $uid = (int) $user['id'];
@@ -50,6 +51,7 @@ try {
                     'name' => (string) $user['name'],
                     'email' => (string) $user['email'],
                     'role' => (string) $user['role'],
+                    'is_super_admin' => (int) ($user['is_super_admin'] ?? 0),
                 ],
             ]);
         } else {
@@ -141,6 +143,7 @@ try {
                     'name' => (string) $_SESSION['name'],
                     'email' => (string) $_SESSION['email'],
                     'role' => (string) $_SESSION['role'],
+                    'is_super_admin' => (int) ($_SESSION['is_super_admin'] ?? 0),
                 ],
             ]);
         } else {

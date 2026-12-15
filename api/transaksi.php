@@ -17,6 +17,32 @@ $method = $_SERVER['REQUEST_METHOD'];
 
 try {
     if ($method === 'GET') {
+        $action = $_GET['action'] ?? 'list';
+
+        if ($action === 'calendar') {
+            $month = $_GET['month'] ?? null;
+            $data = DailyExpenseService::month($pdo, $userId, $month);
+            echo json_encode(['status' => 'success', 'data' => $data]);
+            exit;
+        }
+
+        if ($action === 'search') {
+            $q = (string) ($_GET['q'] ?? '');
+            $data = DailyExpenseService::search($pdo, $userId, $q);
+            echo json_encode(['status' => 'success', 'data' => $data]);
+            exit;
+        }
+
+        if ($action === 'receipt') {
+            $id = (int) ($_GET['id'] ?? 0);
+            $receipt = DailyExpenseService::receipt($pdo, $userId, $id);
+            echo json_encode([
+                'status' => 'success',
+                'data'   => ['id' => $id, 'bukti_pengeluaran' => $receipt],
+            ]);
+            exit;
+        }
+
         $startDate = $_GET['start_date'] ?? null;
         $endDate = $_GET['end_date'] ?? null;
         $bukuTabunganId = isset($_GET['buku_tabungan_id']) && $_GET['buku_tabungan_id'] !== ''

@@ -34,38 +34,38 @@ try {
         exit;
     }
 
+    if ($method === 'POST' && ($_GET['action'] ?? '') === 'update') {
+        $input = json_decode(file_get_contents('php://input'), true);
+        if (!is_array($input)) {
+            $input = $_POST;
+        }
+        $id = (int) ($input['id'] ?? 0);
+        $namaBuku = (string) ($input['nama_buku'] ?? '');
+        $saldoAwal = (float) ($input['saldo_awal'] ?? 0);
+
+        $data = BukuTabunganService::update($pdo, $userId, $id, $namaBuku, $saldoAwal, $actor);
+        echo json_encode([
+            'status'     => 'success',
+            'message'    => 'Buku Tabungan berhasil diperbarui.',
+            'peringatan' => $data['peringatan'],
+            'data'       => $data,
+        ]);
+        exit;
+    }
+
     if ($method === 'POST' && ($_GET['action'] ?? '') !== 'delete') {
         $input = json_decode(file_get_contents('php://input'), true);
         if (!is_array($input)) {
             $input = $_POST;
         }
-        $namaBuku = trim((string) ($input['nama_buku'] ?? ''));
+        $namaBuku = (string) ($input['nama_buku'] ?? '');
         $saldoAwal = (float) ($input['saldo_awal'] ?? 0);
 
-        if ($namaBuku === '') {
-            echo json_encode(['status' => 'error', 'message' => 'Nama buku tabungan tidak boleh kosong.']);
-            exit;
-        }
-        if ($saldoAwal < 0) {
-            echo json_encode(['status' => 'error', 'message' => 'Saldo awal tidak boleh negatif.']);
-            exit;
-        }
-
-        $stmt = $pdo->prepare("INSERT INTO tb_buku_tabungan (user_id, nama_buku, saldo_awal, saldo_saat_ini) VALUES (?, ?, ?, ?)");
-        $stmt->execute([$userId, $namaBuku, $saldoAwal, $saldoAwal]);
-        $newBookId = (int) $pdo->lastInsertId();
-
-        SystemLogger::write($pdo, $actor, "Membuat Buku Tabungan: {$namaBuku}");
-
+        $data = BukuTabunganService::create($pdo, $userId, $namaBuku, $saldoAwal, $actor);
         echo json_encode([
             'status' => 'success',
             'message' => 'Buku Tabungan berhasil dibuat.',
-            'data' => [
-                'id' => $newBookId,
-                'nama_buku' => $namaBuku,
-                'saldo_awal' => $saldoAwal,
-                'saldo_saat_ini' => $saldoAwal,
-            ],
+            'data' => $data,
         ]);
         exit;
     }

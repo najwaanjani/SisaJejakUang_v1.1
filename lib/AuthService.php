@@ -66,6 +66,16 @@ final class AuthService
      */
     public static function deleteAccount(PDO $pdo, int $userId, string $email): void
     {
+        $stmtSelf = $pdo->prepare("SELECT id, is_super_admin FROM tb_user WHERE id = ? LIMIT 1");
+        $stmtSelf->execute([$userId]);
+        $userRow = $stmtSelf->fetch();
+        if ($userRow && (int) $userRow['is_super_admin'] === 1) {
+            $superCount = (int) $pdo->query("SELECT COUNT(*) FROM tb_user WHERE is_super_admin = 1")->fetchColumn();
+            if ($superCount <= 1) {
+                throw new InvalidArgumentException('Super admin terakhir tidak dapat menghapus akun.');
+            }
+        }
+
         $useNestedSavepoint = $pdo->inTransaction();
         if ($useNestedSavepoint) {
             $pdo->exec('SAVEPOINT sp_del_account');
@@ -75,6 +85,7 @@ final class AuthService
 
         try {
             $pdo->prepare("DELETE FROM tb_notifikasi WHERE user_id = ?")->execute([$userId]);
+            $pdo->prepare("DELETE FROM tb_skor_bulanan WHERE user_id = ?")->execute([$userId]);
             $pdo->prepare("
                 DELETE p FROM tb_periode_anggaran p
                 JOIN tb_anggaran a ON p.anggaran_id = a.id

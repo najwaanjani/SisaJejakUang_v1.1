@@ -217,10 +217,10 @@ final class DashboardService
     public static function adminUsers(PDO $pdo, ?DateTimeImmutable $today = null): array
     {
         $stmt = $pdo->query("
-            SELECT u.id, u.name, u.email, COALESCE(SUM(b.saldo_saat_ini), 0) AS balance
+            SELECT u.id, u.name, u.email, u.role, u.is_super_admin,
+                   COALESCE(SUM(b.saldo_saat_ini), 0) AS balance
             FROM tb_user u
             LEFT JOIN tb_buku_tabungan b ON u.id = b.user_id
-            WHERE u.role = 'user'
             GROUP BY u.id
             ORDER BY u.name ASC
         ");
@@ -231,12 +231,14 @@ final class DashboardService
             $uid = (int) $u['id'];
             $fh = FinancialHealthService::forUser($pdo, $uid, $today, null, false);
             $result[] = [
-                'id'            => $uid,
-                'name'          => (string) $u['name'],
-                'email'         => (string) $u['email'],
-                'balance'       => (float) $u['balance'],
-                'health_score'  => $fh['score'],
-                'health_status' => $fh['status'],
+                'id'             => $uid,
+                'name'           => (string) $u['name'],
+                'email'          => (string) $u['email'],
+                'role'           => (string) $u['role'],
+                'is_super_admin' => (int) ($u['is_super_admin'] ?? 0),
+                'balance'        => (float) $u['balance'],
+                'health_score'   => $fh['score'],
+                'health_status'  => $fh['status'],
             ];
         }
 
