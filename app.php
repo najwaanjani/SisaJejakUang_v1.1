@@ -321,30 +321,38 @@ endif;
                     </div>
 
                     <div class="relative z-10 grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
-                        <!-- Indikator Skor Kesehatan Finansial Baru -->
+                        <!-- Indikator Skor Kesehatan Finansial Baru (v2 D1) -->
                         <div class="lg:col-span-2 glass-card p-6 rounded-3xl shadow-sm relative overflow-hidden text-slate-900">
-                            <div class="flex flex-wrap items-start justify-between gap-3 mb-4">
+                            <div class="flex flex-wrap items-start justify-between gap-3 mb-3">
                                 <div>
                                     <p class="text-xs font-black text-slate-400 uppercase tracking-widest">Skor Kesehatan Finansial</p>
-                                    <div class="flex items-end gap-3 mt-2">
+                                    <div class="flex flex-wrap items-end gap-2.5 mt-2">
                                         <h3 id="u-health-score" class="text-5xl font-black text-indigo-600 leading-none">—</h3>
                                         <span class="text-slate-400 font-bold mb-1">/ 100</span>
                                         <span id="u-health-status-badge" class="px-3 py-1 rounded-full text-xs font-black uppercase bg-slate-100 text-slate-600">Memuat</span>
+                                        <span id="u-health-confidence-badge" class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600 hidden">Keyakinan: —</span>
                                     </div>
                                     <p id="u-health-prev-line" class="text-xs text-slate-500 font-semibold mt-2 hidden"></p>
+                                    <div id="u-health-notes" class="flex flex-wrap gap-2 mt-2 hidden"></div>
                                 </div>
-                                <div class="text-indigo-500/20">
+                                <div class="text-indigo-500/20 hidden sm:block">
                                     <i data-lucide="activity" class="w-12 h-12"></i>
                                 </div>
                             </div>
 
-                            <!-- 3 Indikator Berbobot -->
+                            <!-- 3 Indikator Berbobot + Kontribusi Poin -->
                             <div id="u-health-indicators" class="space-y-3 mt-4 pt-4 border-t border-slate-100"></div>
 
-                            <!-- Rekomendasi Berbasis Aturan -->
-                            <div class="mt-4 pt-4 border-t border-slate-100">
-                                <p class="text-[11px] font-black text-slate-400 uppercase tracking-wider mb-2">Rekomendasi</p>
-                                <ul id="u-health-recommendations" class="space-y-1.5 text-xs text-slate-600 font-medium"></ul>
+                            <!-- Penyebab Penurunan & Rekomendasi (maks 3) -->
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4 pt-4 border-t border-slate-100">
+                                <div>
+                                    <p class="text-[11px] font-black text-slate-400 uppercase tracking-wider mb-2">Penyebab Penurunan Terbesar</p>
+                                    <ul id="u-health-penalties" class="space-y-1.5 text-xs text-slate-600 font-medium"></ul>
+                                </div>
+                                <div>
+                                    <p class="text-[11px] font-black text-slate-400 uppercase tracking-wider mb-2">Rekomendasi</p>
+                                    <ul id="u-health-recommendations" class="space-y-1.5 text-xs text-slate-600 font-medium"></ul>
+                                </div>
                             </div>
                         </div>
 
@@ -383,28 +391,15 @@ endif;
                     </div>
                 </div>
 
-                <!-- KOMPOSISI 30 HARI & GRAFIK PENGELUARAN MINGGUAN USER -->
-                <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                    <div class="glass-card p-6 rounded-3xl shadow-sm space-y-4">
-                        <div class="flex justify-between items-center">
-                            <div>
-                                <h4 class="font-bold text-slate-800 text-sm">Komposisi Pengeluaran 30 Hari</h4>
-                                <p class="text-xs text-slate-400 font-medium">Proporsi pengeluaran per tingkat anggaran terhadap batas porsi.</p>
-                            </div>
+                <!-- KOMPOSISI 30 HARI (v2 K4: tanpa grafik 7 hari user) -->
+                <div class="glass-card p-6 rounded-3xl shadow-sm space-y-4">
+                    <div class="flex justify-between items-center">
+                        <div>
+                            <h4 class="font-bold text-slate-800 text-sm">Komposisi Pengeluaran 30 Hari</h4>
+                            <p class="text-xs text-slate-400 font-medium">Proporsi pengeluaran per tingkat anggaran terhadap batas porsi (Bebas &amp; tanpa tingkat dihitung Tersier).</p>
                         </div>
-                        <div id="u-composition-card" class="space-y-3"></div>
                     </div>
-
-                    <div class="glass-card p-6 rounded-3xl shadow-sm space-y-4">
-                        <div class="flex flex-wrap justify-between items-center gap-2">
-                            <div>
-                                <h4 class="font-bold text-slate-800 text-sm">Pengeluaran 7 Hari Terakhir</h4>
-                                <p class="text-xs text-slate-400 font-medium">Grafik harian pengeluaran pribadi Anda.</p>
-                            </div>
-                            <span class="text-[11px] bg-indigo-50 text-indigo-700 px-3 py-1 rounded-full font-bold uppercase tracking-wider">7 Hari</span>
-                        </div>
-                        <div id="u-weekly-chart" class="w-full"></div>
-                    </div>
+                    <div id="u-composition-card" class="space-y-3"></div>
                 </div>
                     <div class="glass-card overflow-hidden p-6 shadow-sm">
                         <div class="flex flex-col sm:flex-row justify-between sm:items-center gap-2 mb-4">
@@ -444,7 +439,7 @@ endif;
                             <button onclick="openManageTiersModal()" class="bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 px-4 py-2.5 rounded-xl font-bold text-sm shadow-sm flex items-center gap-1.5 min-h-[44px]">
                                 <i data-lucide="layers" class="w-4 h-4 text-indigo-600"></i> Kelola Tingkat
                             </button>
-                            <button onclick="openModal('modal-account')" class="bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2.5 rounded-xl font-bold text-sm shadow-lg shadow-indigo-100 min-h-[44px]">Buat Buku Tabungan</button>
+                            <button onclick="openCreateAccountModal()" class="bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2.5 rounded-xl font-bold text-sm shadow-lg shadow-indigo-100 min-h-[44px]">Buat Buku Tabungan</button>
                         </div>
                     </div>
                     <div id="u-accounts-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"></div>
@@ -530,48 +525,50 @@ endif;
                     <!-- BAGIAN BAWAH: Daftar Pengeluaran Tercatat & Jurnal Penjelas -->
                     <div class="space-y-6">
                         
-                        <!-- Daftar Transaksi -->
-                        <div class="space-y-4">
-                            <div class="flex flex-col sm:flex-row justify-between sm:items-center gap-4">
+                        <!-- Kalender Pengeluaran (menggantikan tabel Pengeluaran Tercatat, v2 §9) -->
+                        <div id="u-calendar-card" class="space-y-4">
+                            <div class="flex flex-col md:flex-row justify-between md:items-center gap-3">
                                 <div class="flex flex-col">
-                                    <h2 class="text-xl font-black text-slate-800">Pengeluaran Tercatat</h2>
-                                    <span class="text-[11px] text-slate-400 font-bold uppercase tracking-wider mt-1">Tabel kumpulan transaksi yang sudah dicatat.</span>
+                                    <h2 class="text-xl font-black text-slate-800">Kalender Pengeluaran</h2>
+                                    <span class="text-[11px] text-slate-400 font-bold uppercase tracking-wider mt-1">Klik tanggal untuk melihat rincian, mengubah, menghapus, atau menambah pengeluaran.</span>
                                 </div>
-                                <div class="relative w-full sm:w-64">
+                                <div class="relative w-full md:w-80">
                                     <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
-                                    <input type="text" id="u-trx-search" oninput="handleUserTrxSearch(this.value)" placeholder="Cari nama pengeluaran..." class="w-full min-h-[44px] bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-3 py-2.5 text-xs font-semibold outline-none focus:border-indigo-500 transition-colors">
+                                    <input type="text" id="u-cal-search" oninput="handleCalendarSearchInput(this.value)" placeholder="Cari pengeluaran lintas bulan (min. 2 huruf)..." class="w-full min-h-[44px] bg-white border border-slate-200 rounded-xl pl-9 pr-3 py-2.5 text-xs font-semibold outline-none focus:border-indigo-500 transition-colors">
+                                    <div id="u-cal-search-results" class="hidden absolute left-0 right-0 top-full mt-1.5 bg-white border border-slate-200 rounded-2xl shadow-xl z-30 max-h-72 overflow-y-auto divide-y divide-slate-100"></div>
                                 </div>
                             </div>
-                            <div class="glass-card rounded-3xl overflow-hidden shadow-sm">
-                                <div class="overflow-x-auto">
-                                    <table class="w-full text-left text-sm min-w-[900px]">
-                                        <thead class="bg-slate-50 text-slate-400 font-bold uppercase text-[11px] tracking-wider select-none">
-                                            <tr>
-                                                <th class="px-6 py-4 cursor-pointer hover:bg-slate-100 transition-colors" onclick="handleTrxSort('date')">
-                                                    Waktu <span id="sort-trx-date" class="text-indigo-600">▼</span>
-                                                </th>
-                                                <th class="px-6 py-4">Keterangan</th>
-                                                <th class="px-6 py-4">Buku Tabungan</th>
-                                                <th class="px-6 py-4">Alokasi Anggaran</th>
-                                                <th class="px-6 py-4">Prioritas</th>
-                                                <th class="px-6 py-4">Kategori</th>
-                                                <th class="px-6 py-4">Bukti</th>
-                                                <th class="px-6 py-4 text-right cursor-pointer hover:bg-slate-100 transition-colors" onclick="handleTrxSort('amount')">
-                                                    Nominal <span id="sort-trx-amount" class="text-indigo-600"></span>
-                                                </th>
-                                                <th class="px-6 py-4 text-center">Aksi</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody id="u-all-list" class="divide-y divide-slate-100"></tbody>
-                                    </table>
-                                </div>
-                                <div class="flex flex-col sm:flex-row justify-between items-center gap-3 px-6 py-4 border-t border-slate-100">
-                                    <span id="u-trx-page-info" class="text-[11px] font-bold text-slate-400"></span>
-                                    <div class="flex gap-2">
-                                        <button id="u-trx-prev" onclick="changeUserTrxPage(-1)" class="min-h-[44px] px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 transition-all disabled:opacity-40 disabled:cursor-not-allowed">« Sebelumnya</button>
-                                        <button id="u-trx-next" onclick="changeUserTrxPage(1)" class="min-h-[44px] px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 transition-all disabled:opacity-40 disabled:cursor-not-allowed">Selanjutnya »</button>
+
+                            <div class="glass-card rounded-3xl p-4 md:p-6 shadow-sm space-y-4">
+                                <!-- Header Kalender: Navigasi Bulan & Lencana Skor Bulan Lampau -->
+                                <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+                                    <div class="flex flex-wrap items-center gap-2">
+                                        <button type="button" id="u-cal-prev" onclick="shiftCalendarMonth(-1)" class="min-h-[44px] min-w-[44px] bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl flex items-center justify-center transition-colors" title="Bulan Sebelumnya" aria-label="Bulan Sebelumnya">
+                                            <i data-lucide="chevron-left" class="w-5 h-5"></i>
+                                        </button>
+                                        <input type="month" id="u-cal-month-picker" onchange="jumpCalendarMonth(this.value)" class="min-h-[44px] bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm font-black text-slate-800 outline-none focus:border-indigo-500">
+                                        <button type="button" id="u-cal-next" onclick="shiftCalendarMonth(1)" class="min-h-[44px] min-w-[44px] bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl flex items-center justify-center transition-colors disabled:opacity-40 disabled:cursor-not-allowed" title="Bulan Berikutnya" aria-label="Bulan Berikutnya">
+                                            <i data-lucide="chevron-right" class="w-5 h-5"></i>
+                                        </button>
+                                        <button type="button" id="u-cal-today-btn" onclick="resetCalendarToCurrentMonth()" class="min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-bold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 transition-colors">Bulan Ini</button>
                                     </div>
+                                    <div id="u-cal-score-badge" class="hidden"></div>
                                 </div>
+
+                                <!-- Grid Hari (Senin - Minggu) -->
+                                <div class="grid grid-cols-7 gap-1 sm:gap-2 text-center text-[11px] font-black text-slate-400 uppercase tracking-wider">
+                                    <div class="py-1">Sen</div>
+                                    <div class="py-1">Sel</div>
+                                    <div class="py-1">Rab</div>
+                                    <div class="py-1">Kam</div>
+                                    <div class="py-1">Jum</div>
+                                    <div class="py-1">Sab</div>
+                                    <div class="py-1">Min</div>
+                                </div>
+                                <div id="u-cal-grid" class="grid grid-cols-7 gap-1 sm:gap-2"></div>
+
+                                <!-- Ringkasan Bawah Kalender -->
+                                <div id="u-cal-summary" class="grid grid-cols-2 lg:grid-cols-4 gap-3 pt-4 border-t border-slate-100 text-xs"></div>
                             </div>
                         </div>
 
@@ -853,15 +850,16 @@ endif;
                                 <thead class="bg-slate-50 text-slate-500 font-bold uppercase text-xs md:text-[14px] select-none">
                                     <tr>
                                         <th class="px-6 py-4 cursor-pointer hover:bg-slate-100 transition-colors" onclick="handleUserSort('name')">
-                                            Nama & Email Pengguna <span id="sort-user-name" class="text-indigo-600"></span>
+                                            Nama &amp; Email Pengguna <span id="sort-user-name" class="text-indigo-600"></span>
                                         </th>
+                                        <th class="px-6 py-4 text-center">Peran</th>
                                         <th class="px-6 py-4 text-center">Status Kesehatan Finansial</th>
                                         <th class="px-6 py-4 text-center">Skor</th>
                                         <th class="px-6 py-4 text-right cursor-pointer hover:bg-slate-100 transition-colors" onclick="handleUserSort('balance')">
                                             Total Saldo (DB) <span id="sort-user-balance" class="text-indigo-600">▼</span>
                                         </th>
                                         <th class="px-6 py-4 text-right">
-                                            Ringkasan Data
+                                            Aksi
                                         </th>
                                     </tr>
                                 </thead>
@@ -921,25 +919,25 @@ endif;
                         <div class="glass-card p-6 rounded-3xl border-l-4 border-indigo-600 space-y-3">
                             <h4 class="font-bold flex items-center gap-2"><i data-lucide="pie-chart" class="w-5 h-5 text-indigo-600"></i> Kesehatan Finansial &amp; Kepatuhan Anggaran</h4>
                             <p class="text-xs text-slate-500 leading-relaxed">
-                                <b>Skor Kesehatan Finansial</b> (0–100) dihitung terpusat dari tiga indikator berbobot: <b>Ketahanan Saldo</b> (35%), <b>Kepatuhan Anggaran Berbobot Tingkat</b> (40% — Primer, Sekunder, Tersier, serta tingkat kustom), dan <b>Komposisi Pengeluaran 30 Hari</b> (25%). Status ditentukan dari skor: <b>Sehat</b> (&ge; 70), <b>Waspada</b> (40–69), dan <b>Kritis</b> (&lt; 40). <b>Rasio Kepatuhan Anggaran</b> mengukur persentase pos anggaran pada periode bulan berjalan dengan pemakaian &le; limit efektif (termasuk sisa rollover maksimal 50% limit dasar).
+                                <b>Skor Kesehatan Finansial</b> (0–100) dihitung terpusat dari tiga indikator berbobot: <b>Ketahanan &amp; Kecukupan Saldo</b> (35%: rasio saldo awal <i>R</i>, ketahanan 60 hari <i>Q</i>, dan kecukupan dana terhadap sisa limit per buku <i>K</i>), <b>Kepatuhan Anggaran Berbobot Tingkat &amp; Laju</b> (40%: menggabungkan pemakaian aktual serta proyeksi akhir bulan mulai hari ke-5; anggaran tanpa tingkat otomatis memakai <b>Tersier</b>), serta <b>Komposisi Pengeluaran 30 Hari</b> (25%). Tersedia pelicinan awal bulan (hari 1–9), guardrail saldo habis (&le; 39), label keyakinan data (Rendah/Sedang/Tinggi), dan snapshot beku bulanan di `tb_skor_bulanan`. <b>Rasio Kepatuhan Anggaran</b> mengukur persentase pos anggaran bulan berjalan dengan pemakaian &le; limit efektif (termasuk rollover maks. 50% limit dasar).
                             </p>
                         </div>
                         <div class="glass-card p-6 rounded-3xl border-l-4 border-sky-600 space-y-3">
-                            <h4 class="font-bold flex items-center gap-2"><i data-lucide="users" class="w-5 h-5 text-sky-600"></i> Audit Pengguna &amp; Ringkasan Finansial</h4>
+                            <h4 class="font-bold flex items-center gap-2"><i data-lucide="users" class="w-5 h-5 text-sky-600"></i> Audit Pengguna &amp; Pengangkatan Admin</h4>
                             <p class="text-xs text-slate-500 leading-relaxed">
-                                Tabel <b>Audit Pengguna</b> menampilkan seluruh pengguna terdaftar beserta status kesehatan finansialnya berdasarkan skor terbaru (bukan saldo mentah). Klik tombol <b>Lihat Detail</b> untuk membuka <b>ringkasan agregat</b> (pengeluaran bulan berjalan, Kebutuhan vs Keinginan, kategori terbesar, dan kepatuhan anggaran periode berjalan). Ringkasan ini tidak menampilkan transaksi individual, dan setiap akses otomatis tercatat di Log Audit Aktivitas.
+                                Tabel <b>Audit Pengguna</b> menampilkan lencana peran (<b>Super Admin</b>, <b>Admin</b>, <b>User</b>) dan status kesehatan finansial berbasis skor. Klik <b>Lihat Detail</b> untuk membuka ringkasan agregat tanpa transaksi individual. Khusus <b>Super Admin</b>, tombol <b>Jadikan Admin</b> tersedia pada baris pengguna biasa (`user`) untuk mengangkat menjadi admin dan tercatat otomatis di log sistem.
                             </p>
                         </div>
                         <div class="glass-card p-6 rounded-3xl border-l-4 border-amber-600 space-y-3">
                             <h4 class="font-bold flex items-center gap-2"><i data-lucide="scroll-text" class="w-5 h-5 text-amber-600"></i> Log Aktivitas Sistem (Activity Log)</h4>
                             <p class="text-xs text-slate-500 leading-relaxed">
-                                Tabel <b>Log Audit Aktivitas</b> mencatat langsung dari tabel `tb_system_logs` di database — mencakup login/registrasi, perubahan transaksi/anggaran/kategori/tingkat, hingga setiap kali Administrator membuka ringkasan finansial seorang pengguna.
+                                Tabel <b>Log Audit Aktivitas</b> mencatat langsung dari tabel `tb_system_logs` di database — mencakup login/registrasi, edit buku tabungan, perubahan transaksi/anggaran/kategori/tingkat, pengangkatan admin, hingga akses ringkasan finansial pengguna.
                             </p>
                         </div>
                         <div class="glass-card p-6 rounded-3xl border-l-4 border-rose-600 space-y-3">
                             <h4 class="font-bold flex items-center gap-2"><i data-lucide="database" class="w-5 h-5 text-rose-600"></i> Ekspor Database Asli (Live Dump)</h4>
                             <p class="text-xs text-slate-500 leading-relaxed">
-                                Tombol <b>Ekspor SQL</b> menghasilkan file `.sql` langsung dari struktur &amp; isi seluruh tabel aktif saat ini (termasuk `tb_tingkat_anggaran`, `tb_periode_anggaran`, dan `tb_notifikasi`), siap diimpor ke MySQL/MariaDB untuk backup atau migrasi.
+                                Tombol <b>Ekspor SQL</b> menghasilkan file `.sql` langsung dari seluruh tabel aktif saat ini (termasuk `tb_tingkat_anggaran`, `tb_periode_anggaran`, `tb_notifikasi`, `tb_skor_bulanan`, dan kolom `is_super_admin`), siap diimpor ke MySQL/MariaDB.
                             </p>
                         </div>
                     </div>
@@ -1008,23 +1006,25 @@ endif;
         <i data-lucide="plus" class="w-6 h-6"></i>
     </button>
 
-    <!-- MODAL USER: BUAT BUKU TABUNGAN -->
+    <!-- MODAL USER: BUAT / EDIT BUKU TABUNGAN (v2 B1) -->
     <div id="modal-account" class="fixed inset-0 z-[60] hidden flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
         <div class="bg-white rounded-[2rem] w-full max-w-lg max-h-[90vh] overflow-y-auto shadow-2xl p-4 md:p-8 space-y-6">
             <div class="flex justify-between items-center">
-                <h3 class="text-xl md:text-2xl font-black text-slate-800">Buku Tabungan Baru</h3>
+                <h3 id="modal-account-title" class="text-xl md:text-2xl font-black text-slate-800">Buku Tabungan Baru</h3>
                 <button onclick="closeModal('modal-account')" class="p-2 text-slate-400 hover:text-slate-600 min-h-[44px] min-w-[44px] flex items-center justify-center"><i data-lucide="x"></i></button>
             </div>
             <form id="form-account" class="space-y-4">
+                <input type="hidden" id="acc-edit-id">
                 <div>
                     <label class="block text-xs font-bold text-slate-400 uppercase mb-1">Nama Buku Tabungan</label>
                     <input type="text" id="acc-name" placeholder="Contoh: Dompet Utama, Gopay, Bank BNI" required class="w-full min-h-[44px] bg-slate-50 border border-slate-200 rounded-2xl px-5 py-3 font-semibold outline-none focus:border-indigo-500">
                 </div>
                 <div>
                     <label class="block text-xs font-bold text-slate-400 uppercase mb-1">Saldo Awal (Rp)</label>
-                    <input type="text" id="acc-balance" placeholder="Masukkan nominal saldo awal" required class="w-full min-h-[44px] bg-slate-50 border border-slate-200 rounded-2xl px-5 py-3 font-bold outline-none focus:border-indigo-500">
+                    <input type="text" inputmode="numeric" id="acc-balance" placeholder="Masukkan nominal saldo awal" oninput="updateAccountBalancePreview()" required class="w-full min-h-[44px] bg-slate-50 border border-slate-200 rounded-2xl px-5 py-3 font-bold outline-none focus:border-indigo-500">
+                    <p id="acc-balance-preview" class="hidden text-xs font-bold text-indigo-600 mt-1.5"></p>
                 </div>
-                <button type="submit" class="w-full min-h-[44px] bg-indigo-600 text-white font-black py-4 rounded-2xl uppercase tracking-widest shadow-xl">Simpan Akun</button>
+                <button type="submit" id="acc-submit-btn" class="w-full min-h-[44px] bg-indigo-600 text-white font-black py-4 rounded-2xl uppercase tracking-widest shadow-xl">Simpan Akun</button>
             </form>
         </div>
     </div>
@@ -1045,7 +1045,7 @@ endif;
                 </div>
                 <div>
                     <label class="block text-xs font-bold text-slate-400 uppercase mb-1">Tingkat Anggaran</label>
-                    <select id="add-budget-tingkat" required class="w-full bg-slate-50 border border-slate-200 rounded-2xl px-5 py-3 font-bold outline-none focus:border-indigo-500"></select>
+                    <select id="add-budget-tingkat" class="w-full min-h-[44px] bg-slate-50 border border-slate-200 rounded-2xl px-5 py-3 font-bold outline-none focus:border-indigo-500"></select>
                 </div>
                 <div>
                     <label class="block text-xs font-bold text-slate-400 uppercase mb-1">Batas Limit Dasar Bulanan (Rp)</label>
@@ -1125,7 +1125,7 @@ endif;
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
                         <label class="block text-[11px] font-black text-slate-400 uppercase mb-1">Buku Tabungan</label>
-                        <select id="trx-account" onchange="updateBudgetDropdown()" required class="w-full bg-slate-50 border border-slate-200 rounded-2xl px-4 py-3.5 font-bold outline-none"></select>
+                        <select id="trx-account" onchange="handleTrxDateOrAccountChange()" required class="w-full bg-slate-50 border border-slate-200 rounded-2xl px-4 py-3.5 font-bold outline-none"></select>
                     </div>
                     <div>
                         <label class="block text-[11px] font-black text-slate-400 uppercase mb-1">Target Anggaran</label>
@@ -1140,9 +1140,11 @@ endif;
                     </div>
                     <div>
                         <label class="block text-[11px] font-black text-slate-400 uppercase mb-1">Tanggal Transaksi</label>
-                        <input type="date" id="trx-date" required class="w-full bg-slate-50 border border-slate-200 rounded-2xl px-4 py-3.5 font-bold outline-none focus:border-rose-500">
+                        <input type="date" id="trx-date" onchange="handleTrxDateOrAccountChange()" required class="w-full bg-slate-50 border border-slate-200 rounded-2xl px-4 py-3.5 font-bold outline-none focus:border-rose-500">
                     </div>
                 </div>
+
+                <p id="trx-past-month-note" class="hidden text-xs font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded-2xl px-4 py-2.5">Perubahan pada bulan yang sudah lewat tidak mengubah skor dan limit bulan tersebut.</p>
 
                 <details id="trx-extra-details" class="bg-slate-50 border border-slate-200 rounded-2xl p-4">
                     <summary class="cursor-pointer text-xs font-black text-slate-600 uppercase tracking-wider select-none">Detail tambahan (Prioritas &amp; Bukti Struk)</summary>
@@ -1167,6 +1169,39 @@ endif;
 
                 <button type="submit" class="w-full bg-rose-500 hover:bg-rose-600 text-white font-black py-4 rounded-2xl uppercase shadow-xl min-h-[44px]">Simpan</button>
             </form>
+        </div>
+    </div>
+
+    <!-- MODAL / BOTTOM SHEET: POPUP HARIAN KALENDER (v2 §9 & S1) -->
+    <div id="modal-calendar-day" class="fixed inset-0 z-[60] hidden flex items-end md:items-center justify-center p-0 md:p-4 bg-slate-900/60 backdrop-blur-sm">
+        <div class="bg-white rounded-t-[2rem] md:rounded-[2rem] w-full max-w-lg max-h-[70vh] md:max-h-[85vh] overflow-y-auto shadow-2xl p-5 md:p-7 space-y-4">
+            <div class="flex justify-between items-start gap-2 border-b border-slate-100 pb-3">
+                <div>
+                    <p class="text-[11px] font-black text-indigo-600 uppercase tracking-wider">Rincian Harian</p>
+                    <h3 id="cal-day-title" class="text-lg md:text-xl font-black text-slate-800">-</h3>
+                    <p id="cal-day-total" class="text-xs font-bold text-rose-600 mt-0.5">Total: Rp 0</p>
+                </div>
+                <button onclick="closeModal('modal-calendar-day')" class="p-2 text-slate-400 hover:text-slate-600 min-h-[44px] min-w-[44px] flex items-center justify-center"><i data-lucide="x"></i></button>
+            </div>
+            <p id="cal-day-past-note" class="hidden text-xs font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">Perubahan pada bulan yang sudah lewat tidak mengubah skor dan limit bulan tersebut.</p>
+            <div id="cal-day-list" class="space-y-3"></div>
+            <button type="button" id="cal-day-add-btn" class="w-full min-h-[44px] bg-indigo-600 hover:bg-indigo-700 text-white font-black py-3 rounded-2xl uppercase text-xs tracking-wider shadow-lg flex items-center justify-center gap-2">
+                <i data-lucide="plus" class="w-4 h-4"></i> Tambah Pengeluaran Tanggal Ini
+            </button>
+        </div>
+    </div>
+
+    <!-- MODAL USER: SNAPSHOT SKOR BULAN LAMPAU (v2 §9.2) -->
+    <div id="modal-snapshot-summary" class="fixed inset-0 z-[60] hidden flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
+        <div class="bg-white rounded-[2rem] w-full max-w-lg max-h-[90vh] overflow-y-auto shadow-2xl p-5 md:p-7 space-y-4">
+            <div class="flex justify-between items-center border-b border-slate-100 pb-3">
+                <div>
+                    <p class="text-[11px] font-black text-indigo-600 uppercase tracking-wider">Snapshot Skor Bulanan</p>
+                    <h3 id="snap-modal-title" class="text-lg font-black text-slate-800">-</h3>
+                </div>
+                <button onclick="closeModal('modal-snapshot-summary')" class="p-2 text-slate-400 hover:text-slate-600 min-h-[44px] min-w-[44px] flex items-center justify-center"><i data-lucide="x"></i></button>
+            </div>
+            <div id="snap-modal-body" class="space-y-3 text-xs"></div>
         </div>
     </div>
 
@@ -1279,8 +1314,15 @@ endif;
         let healthData = null;
 
         const CURRENT_USER_ID = <?= (int) $_SESSION['user_id'] ?>;
+        const CURRENT_USER_IS_SUPER_ADMIN = <?= (int) ($_SESSION['is_super_admin'] ?? 0) ?>;
         const INITIAL_ROLE = <?= json_encode($_SESSION['role']) ?>;
         let currentRole = INITIAL_ROLE === 'admin' ? 'admin' : 'user';
+
+        // --- KALENDER PENGELUARAN STATE ---
+        let calendarMonth = null;
+        let calendarData = null;
+        let activeCalendarDay = null;
+        let _calSearchTimer = null;
 
         // --- GENERAL LEDGER ACTIVE ACCOUNT ---
         let activeLedgerAccountId = null;
@@ -1366,9 +1408,16 @@ endif;
         window.addEventListener('resize', () => {
             clearTimeout(_weeklyChartResizeTimer);
             _weeklyChartResizeTimer = setTimeout(() => {
-                if (typeof currentRole !== 'undefined' && currentRole === 'user' && typeof healthData !== 'undefined' && healthData) {
-                    const chartEl = document.getElementById('u-weekly-chart');
-                    if (chartEl) renderWeeklyLineChartSvg(chartEl, healthData.daily_7d || [], 'weeklyGrad');
+                if (typeof currentRole !== 'undefined' && currentRole === 'admin' && typeof adminEcosystemData !== 'undefined' && adminEcosystemData && adminEcosystemData.weekly_trend) {
+                    const chartEl = document.getElementById('admin-weekly-chart');
+                    if (chartEl) {
+                        const last7DaysData = Object.entries(adminEcosystemData.weekly_trend).map(([dateStr, amount]) => {
+                            const dObj = new Date(dateStr + 'T00:00:00');
+                            const label = `${dObj.getDate()} ${dObj.toLocaleDateString('id-ID', { month: 'short' })}`;
+                            return { dateStr, label, amount };
+                        });
+                        renderWeeklyLineChartSvg(chartEl, last7DaysData, 'weeklyChartGrad');
+                    }
                 }
             }, 150);
         });
@@ -1379,11 +1428,6 @@ endif;
 
         let userSortKey = 'balance'; // 'name' atau 'balance'
         let userSortOrder = 'desc'; // 'asc' atau 'desc'
-
-        // --- PAGINATION & SEARCH STATE: Tabel Pengeluaran Tercatat (User) ---
-        let userTrxSearch = '';
-        let userTrxPage = 1;
-        const USER_TRX_PAGE_SIZE = 10;
 
         // --- PAGINATION & SEARCH STATE: Tabel Audit Pengguna (Admin) ---
         let adminUsersSearch = '';
@@ -1497,6 +1541,7 @@ endif;
                     const accId = parseInt(btn.dataset.accId, 10);
                     const budgetId = parseInt(btn.dataset.budgetId, 10);
                     if (action === 'add-budget') openAddBudgetModal(accId);
+                    else if (action === 'edit-book') openEditAccountModal(accId);
                     else if (action === 'toggle-budgets') toggleBudgetsDropdown(accId);
                     else if (action === 'edit-budget') openEditBudgetModal(accId, budgetId);
                     else if (action === 'delete-budget') deleteBudget(accId, budgetId);
@@ -1533,8 +1578,84 @@ endif;
             const usersList = document.getElementById('a-users-list');
             if (usersList) {
                 usersList.addEventListener('click', (e) => {
+                    const promoBtn = e.target.closest('button[data-promote-user]');
+                    if (promoBtn) {
+                        promoteUserToAdmin(parseInt(promoBtn.dataset.promoteUser, 10), promoBtn.dataset.promoteName || '');
+                        return;
+                    }
                     const btn = e.target.closest('button[data-user-summary]');
                     if (btn) openUserSummary(parseInt(btn.dataset.userSummary, 10));
+                });
+            }
+
+            const calGrid = document.getElementById('u-cal-grid');
+            if (calGrid) {
+                calGrid.addEventListener('click', (e) => {
+                    const cellBtn = e.target.closest('button[data-cal-date]');
+                    if (cellBtn && cellBtn.dataset.calDate) {
+                        openCalendarDayModal(cellBtn.dataset.calDate);
+                    }
+                });
+            }
+
+            const calSearchResults = document.getElementById('u-cal-search-results');
+            if (calSearchResults) {
+                calSearchResults.addEventListener('click', async (e) => {
+                    const btn = e.target.closest('button[data-cal-jump-date]');
+                    if (!btn || !btn.dataset.calJumpDate) return;
+                    const dateStr = btn.dataset.calJumpDate;
+                    const ym = dateStr.slice(0, 7);
+                    const srch = document.getElementById('u-cal-search');
+                    if (srch) srch.value = '';
+                    calSearchResults.classList.add('hidden');
+                    calSearchResults.innerHTML = '';
+                    if (ym !== calendarMonth || !calendarData) {
+                        await loadExpenseCalendar(ym);
+                    }
+                    openCalendarDayModal(dateStr);
+                });
+            }
+
+            const calDayList = document.getElementById('cal-day-list');
+            if (calDayList) {
+                calDayList.addEventListener('click', (e) => {
+                    const btn = e.target.closest('button[data-cal-action]');
+                    if (!btn) return;
+                    const act = btn.dataset.calAction;
+                    const trxId = parseInt(btn.dataset.trxId, 10);
+                    if (act === 'edit') {
+                        closeModal('modal-calendar-day');
+                        editTransaction(trxId);
+                    } else if (act === 'delete') {
+                        deleteTransaction(trxId);
+                    } else if (act === 'receipt') {
+                        viewReceipt(trxId);
+                    }
+                });
+            }
+
+            const calScoreBadge = document.getElementById('u-cal-score-badge');
+            if (calScoreBadge) {
+                calScoreBadge.addEventListener('click', (e) => {
+                    const btn = e.target.closest('button[data-open-snapshot]');
+                    if (btn) openSnapshotSummaryModal();
+                });
+            }
+
+            const recentList = document.getElementById('u-recent-list');
+            if (recentList) {
+                recentList.addEventListener('click', (e) => {
+                    const btn = e.target.closest('button[data-receipt-id]');
+                    if (btn) viewReceipt(parseInt(btn.dataset.receiptId, 10));
+                });
+            }
+
+            const calDayAddBtn = document.getElementById('cal-day-add-btn');
+            if (calDayAddBtn) {
+                calDayAddBtn.addEventListener('click', () => {
+                    const targetDate = activeCalendarDay;
+                    closeModal('modal-calendar-day');
+                    openNewTransactionModal(targetDate);
                 });
             }
         }
@@ -1547,6 +1668,7 @@ endif;
                 if (el) {
                     el.addEventListener('input', function() {
                         formatNumberInput(this);
+                        if (id === 'acc-balance') updateAccountBalancePreview();
                     });
                 }
             });
@@ -1744,13 +1866,12 @@ endif;
             document.querySelectorAll('.u-page').forEach(p => p.classList.add('hidden'));
             const el = document.getElementById(`u-page-${pid}`);
             if (el) el.classList.remove('hidden');
-            if (pid === 'dashboard' && typeof healthData !== 'undefined' && healthData) {
-                const chartEl = document.getElementById('u-weekly-chart');
-                if (chartEl) renderWeeklyLineChartSvg(chartEl, healthData.daily_7d || [], 'weeklyGrad');
-            } else if (pid === 'transactions') {
+            if (pid === 'transactions') {
                 renderUserCategoriesList();
                 initLedgerDates();
                 renderUserLedger();
+                if (!calendarMonth) calendarMonth = toLocalDateStr(new Date()).slice(0, 7);
+                loadExpenseCalendar(calendarMonth);
             } else if (pid === 'notifications') {
                 renderUserNotifications();
             }
@@ -1784,6 +1905,13 @@ endif;
             if (id === 'modal-transaction') {
                 resetTransactionFormUpload();
                 editingTrxId = null;
+                const noteEl = document.getElementById('trx-past-month-note');
+                if (noteEl) noteEl.classList.add('hidden');
+            } else if (id === 'modal-account') {
+                const editInput = document.getElementById('acc-edit-id');
+                if (editInput) editInput.value = '';
+                const prevEl = document.getElementById('acc-balance-preview');
+                if (prevEl) prevEl.classList.add('hidden');
             }
         }
 
@@ -1791,13 +1919,41 @@ endif;
             const dateInput = document.getElementById('trx-date');
             if (!dateInput) return null;
             const now = new Date();
-            const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-            dateInput.min = toLocalDateStr(monthStart);
-            dateInput.max = toLocalDateStr(now);
-            return toLocalDateStr(now);
+            const todayStr = toLocalDateStr(now);
+            dateInput.max = todayStr;
+
+            const accId = parseInt(document.getElementById('trx-account')?.value || '0', 10);
+            const acc = accounts.find(a => a.id === accId);
+            if (acc && acc.createdAt) {
+                dateInput.min = String(acc.createdAt).slice(0, 10);
+            } else {
+                dateInput.removeAttribute('min');
+            }
+            return todayStr;
         }
 
-        function openNewTransactionModal() {
+        function handleTrxDateOrAccountChange() {
+            const budgetEl = document.getElementById('trx-budget');
+            const prevBudget = budgetEl ? budgetEl.value : 'free';
+            applyTrxDateBounds();
+            updateBudgetDropdown();
+            if (budgetEl && prevBudget && [...budgetEl.options].some(o => o.value === prevBudget)) {
+                budgetEl.value = prevBudget;
+            }
+
+            const dateVal = document.getElementById('trx-date')?.value || '';
+            const currentYm = toLocalDateStr(new Date()).slice(0, 7);
+            const pastNote = document.getElementById('trx-past-month-note');
+            if (pastNote) {
+                if (dateVal && dateVal.slice(0, 7) < currentYm) {
+                    pastNote.classList.remove('hidden');
+                } else {
+                    pastNote.classList.add('hidden');
+                }
+            }
+        }
+
+        function openNewTransactionModal(prefillDate = null) {
             editingTrxId = null;
             document.querySelector('#modal-transaction h3').innerText = 'Catat Pengeluaran';
             document.querySelector('#form-transaction button[type="submit"]').innerText = 'Simpan';
@@ -1810,7 +1966,7 @@ endif;
             const todayStr = applyTrxDateBounds();
             const dateInput = document.getElementById('trx-date');
             if (dateInput && todayStr) {
-                dateInput.value = todayStr;
+                dateInput.value = prefillDate || todayStr;
             }
 
             // Ingat pilihan terakhir buku, anggaran, dan kategori
@@ -1824,15 +1980,17 @@ endif;
 
                 if (accEl && lastAcc && [...accEl.options].some(o => o.value === lastAcc)) {
                     accEl.value = lastAcc;
-                    updateBudgetDropdown();
                 }
+                handleTrxDateOrAccountChange();
                 if (budgetEl && lastBudget && [...budgetEl.options].some(o => o.value === lastBudget)) {
                     budgetEl.value = lastBudget;
                 }
                 if (catEl && lastCat && [...catEl.options].some(o => o.value === lastCat)) {
                     catEl.value = lastCat;
                 }
-            } catch (e) {}
+            } catch (e) {
+                handleTrxDateOrAccountChange();
+            }
 
             openModal('modal-transaction');
         }
@@ -1840,16 +1998,17 @@ endif;
         function populateBudgetTierSelect(selectedId = null) {
             const sel = document.getElementById('add-budget-tingkat');
             if (!sel) return;
-            sel.innerHTML = tiers.map(t => {
+            const autoOpt = `<option value="">Otomatis (Tersier — diabaikan jika ada anggaran lebih penting)</option>`;
+            const tierOpts = tiers.map(t => {
                 const batasTxt = t.batas_porsi !== null ? ` (maks ${t.batas_porsi}%)` : '';
                 return `<option value="${t.id}">${esc(t.nama_tingkat)}${esc(batasTxt)}</option>`;
             }).join('');
+            sel.innerHTML = autoOpt + tierOpts;
 
             if (selectedId && tiers.some(t => t.id === selectedId)) {
                 sel.value = String(selectedId);
             } else {
-                const sec = tiers.find(t => t.nama_tingkat === 'Sekunder' && t.is_default === 1) || tiers[0];
-                if (sec) sel.value = String(sec.id);
+                sel.value = '';
             }
         }
 
@@ -1874,7 +2033,7 @@ endif;
             document.getElementById('add-budget-id').value = budgetId;
             document.getElementById('add-budget-name').value = b.name;
             document.getElementById('add-budget-limit').value = Number(b.limitBase).toLocaleString('id-ID');
-            populateBudgetTierSelect(b.tingkatId);
+            populateBudgetTierSelect(b.tingkatOtomatis ? null : b.tingkatId);
             document.querySelector('#modal-add-budget h3').innerText = 'Edit Anggaran';
             document.querySelector('#form-add-budget button[type="submit"]').innerText = 'Update Anggaran';
             openModal('modal-add-budget');
@@ -2020,8 +2179,8 @@ endif;
                 trxSortKey = key;
                 trxSortOrder = 'desc';
             }
-            userTrxPage = 1;
-            saveAndRefresh();
+            renderUserDashboard();
+            updateSortIndicators();
             showToast(`Transaksi diurutkan berdasarkan ${key === 'date' ? 'Waktu' : 'Nominal'} (${trxSortOrder === 'asc' ? 'Naik' : 'Turun'})`, 'info');
         }
 
@@ -2053,8 +2212,6 @@ endif;
 
         function updateSortIndicators() {
             const arrow = trxSortOrder === 'asc' ? ' ▲' : ' ▼';
-            safeSetText('sort-trx-date', trxSortKey === 'date' ? arrow : '');
-            safeSetText('sort-trx-amount', trxSortKey === 'amount' ? arrow : '');
             safeSetText('sort-recent-date', trxSortKey === 'date' ? arrow : '');
             safeSetText('sort-recent-amount', trxSortKey === 'amount' ? arrow : '');
 
@@ -2106,16 +2263,29 @@ endif;
             removeSelectedReceipt();
         }
 
-        function viewReceipt(trxId) {
-            const trx = transactions.find(t => t.id === parseFloat(trxId) || t.id == trxId);
+        async function viewReceipt(trxId) {
+            const idNum = parseInt(trxId, 10);
+            const trx = transactions.find(t => t.id === idNum);
+            const viewerImg = document.getElementById('receipt-viewer-img');
+            if (!viewerImg) return;
+
             if (trx && trx.receipt) {
-                const viewerImg = document.getElementById('receipt-viewer-img');
-                if (viewerImg) {
-                    viewerImg.src = trx.receipt;
+                viewerImg.src = trx.receipt;
+                openModal('modal-view-receipt');
+                return;
+            }
+
+            try {
+                const res = await fetch(`api/transaksi.php?action=receipt&id=${idNum}`);
+                const data = await res.json();
+                if (data.status === 'success' && data.data && data.data.bukti_pengeluaran) {
+                    viewerImg.src = data.data.bukti_pengeluaran;
                     openModal('modal-view-receipt');
+                } else {
+                    showToast('Transaksi ini tidak memiliki bukti struk.', 'error');
                 }
-            } else {
-                showToast('Transaksi ini tidak memiliki bukti struk.', 'error');
+            } catch (err) {
+                showToast('Gagal memuat bukti struk.', 'error');
             }
         }
 
@@ -2328,26 +2498,80 @@ endif;
             }
         }
 
-        // --- ACCOUNT & TRANSAKSI ---
+        // --- ACCOUNT & TRANSAKSI (v2 B1) ---
+        function openCreateAccountModal() {
+            const form = document.getElementById('form-account');
+            if (form) form.reset();
+            const editEl = document.getElementById('acc-edit-id');
+            if (editEl) editEl.value = '';
+            safeSetText('modal-account-title', 'Buku Tabungan Baru');
+            safeSetText('acc-submit-btn', 'Simpan Akun');
+            const prevEl = document.getElementById('acc-balance-preview');
+            if (prevEl) prevEl.classList.add('hidden');
+            openModal('modal-account');
+        }
+
+        function openEditAccountModal(accId) {
+            const acc = accounts.find(a => a.id === accId);
+            if (!acc) return;
+            const editEl = document.getElementById('acc-edit-id');
+            if (editEl) editEl.value = String(acc.id);
+            document.getElementById('acc-name').value = acc.name;
+            document.getElementById('acc-balance').value = Number(acc.initial).toLocaleString('id-ID');
+            safeSetText('modal-account-title', 'Edit Buku Tabungan');
+            safeSetText('acc-submit-btn', 'Simpan Perubahan');
+            updateAccountBalancePreview();
+            openModal('modal-account');
+        }
+
+        function updateAccountBalancePreview() {
+            const prevEl = document.getElementById('acc-balance-preview');
+            const editId = parseInt(document.getElementById('acc-edit-id')?.value || '0', 10);
+            if (!prevEl || !editId) {
+                if (prevEl) prevEl.classList.add('hidden');
+                return;
+            }
+            const acc = accounts.find(a => a.id === editId);
+            if (!acc) {
+                prevEl.classList.add('hidden');
+                return;
+            }
+            const totalSpent = Math.max(0, acc.initial - acc.current);
+            const newInitial = getRawNumberValue('acc-balance');
+            const projected = newInitial - totalSpent;
+            prevEl.classList.remove('hidden');
+            if (projected < 0) {
+                prevEl.className = 'text-xs font-bold px-4 py-2.5 rounded-xl bg-rose-50 text-rose-700 border border-rose-200';
+                prevEl.innerText = `Proyeksi saldo saat ini menjadi ${formatIDR(projected)} (terpakai ${formatIDR(totalSpent)}) — saldo awal terlalu kecil.`;
+            } else {
+                prevEl.className = 'text-xs font-bold px-4 py-2.5 rounded-xl bg-indigo-50 text-indigo-700 border border-indigo-100';
+                prevEl.innerText = `Proyeksi saldo saat ini: ${formatIDR(projected)} (terpakai ${formatIDR(totalSpent)})`;
+            }
+        }
+
         document.getElementById('form-account').onsubmit = async (e) => {
             e.preventDefault();
-            const name = document.getElementById('acc-name').value;
+            const editId = parseInt(document.getElementById('acc-edit-id')?.value || '0', 10);
+            const name = document.getElementById('acc-name').value.trim();
             const balance = getRawNumberValue('acc-balance');
 
             if (!name || balance < 0) return;
 
+            const isEdit = editId > 0;
+            const url = isEdit ? 'api/buku_tabungan.php?action=update' : 'api/buku_tabungan.php';
+            const payload = isEdit
+                ? { id: editId, nama_buku: name, saldo_awal: balance }
+                : { nama_buku: name, saldo_awal: balance };
+
             try {
-                const res = await fetch('api/buku_tabungan.php', {
+                const res = await fetch(url, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        nama_buku: name,
-                        saldo_awal: balance
-                    })
+                    body: JSON.stringify(payload)
                 });
                 const data = await res.json();
                 if (data.status === 'success') {
-                    showToast('Buku tabungan berhasil disimpan!', 'success');
+                    showToast(data.message || 'Buku tabungan berhasil disimpan!', 'success');
                     closeModal('modal-account');
                     e.target.reset();
                     await saveAndRefresh();
@@ -2371,6 +2595,9 @@ endif;
                     if (data.status === 'success') {
                         showToast(data.message, 'info');
                         await saveAndRefresh();
+                        if (activeCalendarDay && !document.getElementById('modal-calendar-day')?.classList.contains('hidden')) {
+                            openCalendarDayModal(activeCalendarDay);
+                        }
                     } else {
                         showToast(data.message, 'error');
                     }
@@ -2381,8 +2608,26 @@ endif;
         }
 
         // --- FITUR EDIT TRANSAKSI (ATOMIK) ---
-        function editTransaction(id) {
-            const trx = transactions.find(t => t.id === id);
+        async function editTransaction(id) {
+            let trx = transactions.find(t => t.id === id);
+            if (!trx && calendarData && Array.isArray(calendarData.transaksi)) {
+                const ct = calendarData.transaksi.find(x => x.id === id);
+                if (ct) {
+                    trx = {
+                        id: ct.id,
+                        accountId: ct.buku_tabungan_id,
+                        budgetId: ct.anggaran_id ?? 'free',
+                        categoryId: ct.kategori_id,
+                        category: ct.kategori,
+                        date: ct.tanggal,
+                        note: ct.keterangan,
+                        amount: ct.nominal,
+                        importance: ct.prioritas,
+                        receipt: null,
+                        adaStruk: Boolean(ct.ada_struk)
+                    };
+                }
+            }
             if (!trx) return;
 
             editingTrxId = id;
@@ -2394,19 +2639,30 @@ endif;
             document.getElementById('trx-category').value = trx.category || categories.find(c => c.id === trx.categoryId)?.name || '';
             document.getElementById('trx-importance').value = trx.importance;
             document.getElementById('trx-account').value = trx.accountId;
-            updateBudgetDropdown();
-            document.getElementById('trx-budget').value = trx.budgetId;
 
             applyTrxDateBounds();
             document.getElementById('trx-date').value = trx.date || toLocalDateStr(new Date());
+            handleTrxDateOrAccountChange();
+            document.getElementById('trx-budget').value = trx.budgetId ?? 'free';
+
+            let receiptSrc = trx.receipt || '';
+            if (!receiptSrc && trx.adaStruk) {
+                try {
+                    const rRes = await fetch(`api/transaksi.php?action=receipt&id=${id}`);
+                    const rJson = await rRes.json();
+                    if (rJson.status === 'success' && rJson.data && rJson.data.bukti_pengeluaran) {
+                        receiptSrc = rJson.data.bukti_pengeluaran;
+                    }
+                } catch (e) {}
+            }
 
             const previewContainer = document.getElementById('trx-receipt-preview-container');
             const previewImg = document.getElementById('trx-receipt-preview-img');
             document.getElementById('trx-receipt').value = '';
-            if (trx.receipt) {
-                selectedReceiptBase64 = trx.receipt;
+            if (receiptSrc) {
+                selectedReceiptBase64 = receiptSrc;
                 if (previewContainer && previewImg) {
-                    previewImg.src = trx.receipt;
+                    previewImg.src = receiptSrc;
                     previewContainer.classList.remove('hidden');
                 }
             } else {
@@ -2415,7 +2671,7 @@ endif;
             }
 
             const details = document.getElementById('trx-extra-details');
-            if (details) details.open = Boolean(trx.receipt);
+            if (details) details.open = Boolean(receiptSrc);
 
             document.querySelector('#modal-transaction h3').innerText = 'Edit Pengeluaran';
             document.querySelector('#form-transaction button[type="submit"]').innerText = 'Update Pengeluaran';
@@ -2480,6 +2736,7 @@ endif;
 
                     selectedReceiptBase64 = '';
                     editingTrxId = null;
+                    calendarMonth = trxDate.slice(0, 7);
                     closeModal('modal-transaction');
                     e.target.reset();
                     await saveAndRefresh();
@@ -2506,7 +2763,7 @@ endif;
         function updateAllUI() {
             renderUserDashboard();
             renderUserAccounts();
-            renderUserTransactions();
+            renderExpenseCalendar();
             renderUserNotifications();
             renderUserLedger();
             populateSelectOptions();
@@ -2533,12 +2790,15 @@ endif;
                 0
             );
 
-            // 1. Kartu Skor Kesehatan Finansial baru (dari server healthData)
+            // 1. Kartu Skor Kesehatan Finansial v2 (D1)
             const hScore = document.getElementById('u-health-score');
             const hBadge = document.getElementById('u-health-status-badge');
+            const hConf = document.getElementById('u-health-confidence-badge');
             const hPeriod = document.getElementById('u-health-period-meta');
             const hPrev = document.getElementById('u-health-prev-line');
+            const hNotes = document.getElementById('u-health-notes');
             const hInd = document.getElementById('u-health-indicators');
+            const hPenalties = document.getElementById('u-health-penalties');
             const hRec = document.getElementById('u-health-recommendations');
 
             if (healthData) {
@@ -2561,6 +2821,20 @@ endif;
                         'bg-slate-100 text-slate-500'
                     );
                 }
+                if (hConf) {
+                    const conf = healthData.keyakinan || '';
+                    if (conf && score !== null) {
+                        hConf.classList.remove('hidden');
+                        hConf.innerText = `Keyakinan ${conf}`;
+                        hConf.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-bold border ' + (
+                            conf === 'Tinggi' ? 'bg-indigo-50 text-indigo-700 border-indigo-200' :
+                            conf === 'Sedang' ? 'bg-slate-100 text-slate-700 border-slate-200' :
+                            'bg-amber-50 text-amber-700 border-amber-200'
+                        );
+                    } else {
+                        hConf.classList.add('hidden');
+                    }
+                }
                 if (hPeriod) {
                     hPeriod.innerText = `Hari ke-${healthData.hari_ke} dari ${healthData.hari_total}, ${getMonthNameID(healthData.periode)}`;
                 }
@@ -2570,6 +2844,22 @@ endif;
                         hPrev.innerText = `Bulan lalu (${healthData.skor_bulan_lalu.periode}): ${healthData.skor_bulan_lalu.score} (${healthData.skor_bulan_lalu.status})`;
                     } else {
                         hPrev.classList.add('hidden');
+                    }
+                }
+                if (hNotes) {
+                    const notes = [];
+                    if (healthData.dihaluskan) {
+                        notes.push(`Pelicinan awal bulan aktif (skor dasar ${healthData.skor_dasar ?? '—'}).`);
+                    }
+                    if (healthData.guardrail) {
+                        notes.push('Guardrail aktif: skor dibatasi karena total saldo tabungan habis/minus.');
+                    }
+                    if (notes.length > 0) {
+                        hNotes.classList.remove('hidden');
+                        hNotes.innerHTML = notes.map(n => `<span class="inline-block mr-2">• ${esc(n)}</span>`).join('');
+                    } else {
+                        hNotes.classList.add('hidden');
+                        hNotes.innerHTML = '';
                     }
                 }
                 if (hInd && healthData.indicators) {
@@ -2595,11 +2885,12 @@ endif;
                         const strength = val >= 70 ? 'Kuat' : (val < 50 ? 'Lemah' : 'Cukup');
                         const barColor = val >= 70 ? 'bg-emerald-500' : (val < 50 ? 'bg-rose-500' : 'bg-amber-500');
                         const txtColor = val >= 70 ? 'text-emerald-700' : (val < 50 ? 'text-rose-600' : 'text-amber-600');
+                        const kontribTxt = ind.kontribusi !== null && ind.kontribusi !== undefined ? ` · +${ind.kontribusi} poin` : '';
                         return `
                             <div class="space-y-1">
-                                <div class="flex justify-between text-xs font-bold">
+                                <div class="flex justify-between text-xs font-bold gap-2">
                                     <span class="text-slate-700">${esc(d.label)}</span>
-                                    <span class="${txtColor}">${val}/100 · ${strength}</span>
+                                    <span class="${txtColor} text-right">${val}/100 · ${strength}${esc(kontribTxt)}</span>
                                 </div>
                                 <div class="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
                                     <div class="${barColor} h-full transition-all duration-500" style="width: ${Math.min(100, Math.max(0, val))}%"></div>
@@ -2607,6 +2898,26 @@ endif;
                             </div>
                         `;
                     }).join('');
+                }
+                if (hPenalties) {
+                    const pens = Array.isArray(healthData.penyebab_turun) ? healthData.penyebab_turun.slice(0, 3) : [];
+                    if (pens.length === 0) {
+                        hPenalties.innerHTML = '';
+                        hPenalties.classList.add('hidden');
+                    } else {
+                        hPenalties.classList.remove('hidden');
+                        hPenalties.innerHTML = `
+                            <p class="text-[11px] font-black text-rose-700 uppercase tracking-wider mb-1">Penyebab Skor Turun</p>
+                            <ul class="space-y-1 text-xs text-slate-700">
+                                ${pens.map(p => `
+                                    <li class="flex justify-between items-center gap-2">
+                                        <span>${esc(p.sumber)} <span class="text-[11px] text-slate-400">(${esc(p.jenis)})</span></span>
+                                        <span class="font-black text-rose-600">-${esc(p.poin_hilang)} poin</span>
+                                    </li>
+                                `).join('')}
+                            </ul>
+                        `;
+                    }
                 }
                 if (hRec) {
                     const recs = Array.isArray(healthData.rekomendasi) ? healthData.rekomendasi : [];
@@ -2639,16 +2950,17 @@ endif;
                     const palette = ['bg-indigo-600', 'bg-amber-500', 'bg-rose-500', 'bg-teal-500', 'bg-purple-500'];
                     const stackedHtml = `
                         <div class="w-full h-4 rounded-full overflow-hidden flex bg-slate-100">
-                            ${komp.map((k, idx) => k.porsi > 0 ? `<div class="${palette[idx % palette.length]} h-full" style="width:${k.porsi}%" title="${esc(k.nama)}: ${k.porsi}%"></div>` : '').join('')}
+                            ${komp.map((k, idx) => k.porsi > 0 ? `<div class="${palette[idx % palette.length]} h-full" style="width:${k.porsi}%" title="${esc(k.nama || k.tingkat || '')}: ${k.porsi}%"></div>` : '').join('')}
                         </div>
                     `;
                     const legendHtml = komp.map((k, idx) => {
+                        const tierLabel = k.nama || k.tingkat || '';
                         const isOver = k.batas_porsi !== null && Number(k.porsi) > Number(k.batas_porsi);
                         return `
                             <div class="flex items-center justify-between text-xs py-1">
                                 <span class="flex items-center gap-2 font-bold text-slate-700">
                                     <span class="w-2.5 h-2.5 rounded-full ${palette[idx % palette.length]}"></span>
-                                    ${esc(k.nama)}
+                                    ${esc(tierLabel)}
                                     ${isOver ? `<span class="bg-rose-50 text-rose-600 border border-rose-200 text-[10px] font-black px-2 py-0.5 rounded-full">Melebihi batas ${k.batas_porsi}%</span>` : (k.batas_porsi !== null ? `<span class="text-[11px] text-slate-400 font-semibold">(maks ${k.batas_porsi}%)</span>` : '')}
                                 </span>
                                 <span class="font-black text-slate-800">${k.porsi}% <span class="text-slate-400 font-semibold">(${formatIDR(k.spent)})</span></span>
@@ -2659,22 +2971,6 @@ endif;
                 }
             }
 
-            // 3. Grafik Pengeluaran 7 Hari Terakhir (User)
-            const uWeeklyChart = document.getElementById('u-weekly-chart');
-            if (uWeeklyChart) {
-                const dailyItems = [];
-                for (let i = 6; i >= 0; i--) {
-                    const dObj = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
-                    const dateStr = toLocalDateStr(dObj);
-                    const label = `${dObj.getDate()} ${dObj.toLocaleDateString('id-ID', { month: 'short' })}`;
-                    const amt = transactions
-                        .filter(t => t.date === dateStr)
-                        .reduce((s, t) => s + t.amount, 0);
-                    dailyItems.push({ dateStr, label, amount: amt });
-                }
-                renderWeeklyLineChartSvg(uWeeklyChart, dailyItems, 'userWeeklyGrad');
-            }
-
             const list = document.getElementById('u-recent-list');
             if (list) {
                 const sortedTrx = getSortedTransactions();
@@ -2683,7 +2979,7 @@ endif;
                         <td class="px-6 py-4">
                             <div class="flex items-center gap-2">
                                 <b>${esc(t.note)}</b>
-                                ${t.receipt ? `<button onclick="viewReceipt('${t.id}')" class="text-indigo-600 hover:text-indigo-800 focus:outline-none" title="Lihat Struk"><i data-lucide="image" class="w-4 h-4 inline"></i></button>` : ''}
+                                ${t.receipt ? `<button type="button" data-receipt-id="${t.id}" class="text-indigo-600 hover:text-indigo-800 focus:outline-none min-h-[44px] min-w-[36px] inline-flex items-center justify-center" title="Lihat Struk"><i data-lucide="image" class="w-4 h-4 inline"></i></button>` : ''}
                             </div>
                             <small class="text-slate-400 font-semibold">${esc(t.accountName)}</small>
                             <span class="text-[10px] text-indigo-500 font-bold ml-1">${esc(formatDate(t.date))}</span>
@@ -2718,13 +3014,19 @@ endif;
                             : (isWarn ? 'bg-amber-50/75 border-amber-200 text-amber-800' : 'bg-slate-50 border-slate-100 text-slate-700');
                         const progressBgClass = isCritical ? 'bg-rose-600' : (isWarn ? 'bg-amber-500' : 'bg-indigo-600');
                         const textBadgeClass = isCritical ? 'text-rose-600' : (isWarn ? 'text-amber-700' : 'text-slate-500');
+                        const tierLabel = b.tingkatOtomatis
+                            ? `${b.tingkatName || 'Tersier'} (otomatis)`
+                            : (b.tingkatName || 'Tersier');
+                        const tierCls = b.tingkatOtomatis
+                            ? 'bg-slate-100 text-slate-500 border border-slate-200 px-1.5 py-0.5 rounded text-[10px] font-bold'
+                            : 'bg-white/80 text-indigo-700 border border-indigo-100 px-1.5 py-0.5 rounded text-[10px] font-black';
 
                         return `
                             <div class="${cardBgClass} p-3 rounded-2xl border space-y-2 relative group/item">
                                 <div class="flex justify-between items-center text-[11px] font-bold gap-2">
                                     <span class="truncate flex items-center gap-1.5">
                                         <span>${esc(b.name)}</span>
-                                        <span class="bg-white/80 text-indigo-700 border border-indigo-100 px-1.5 py-0.5 rounded text-[10px] font-black">${esc(b.tingkatName || 'Sekunder')}</span>
+                                        <span class="${tierCls}">${esc(tierLabel)}</span>
                                     </span>
                                     <div class="flex gap-1 flex-shrink-0">
                                         <button type="button" data-action="edit-budget" data-acc-id="${acc.id}" data-budget-id="${b.id}" class="min-h-[44px] min-w-[44px] text-slate-500 hover:text-indigo-600 text-xs font-black transition-colors px-2 flex items-center justify-center">Edit</button>
@@ -2749,16 +3051,19 @@ endif;
 
                 return `
                     <div class="glass-card p-6 rounded-3xl border-b-4 border-indigo-500 shadow-sm space-y-4">
-                        <div class="flex justify-between items-start">
-                            <div>
-                                <h5 class="font-bold text-slate-400 text-[11px] uppercase tracking-wider mb-1">${esc(acc.name)}</h5>
+                        <div class="flex justify-between items-start gap-2">
+                            <div class="min-w-0">
+                                <h5 class="font-bold text-slate-400 text-[11px] uppercase tracking-wider mb-1 truncate">${esc(acc.name)}</h5>
                                 <p class="text-2xl font-black text-slate-800">${formatIDR(acc.current)}</p>
                                 <span class="text-[10px] text-slate-400 block font-bold mt-1">
                                     Dibuat: ${esc(formatDate(acc.createdAt))}
                                     ${acc.updatedAt !== acc.createdAt ? `| Diubah: ${esc(formatDate(acc.updatedAt))}` : ''}
                                 </span>
                             </div>
-                            <div class="flex gap-1.5">
+                            <div class="flex gap-1.5 flex-shrink-0">
+                                <button type="button" data-action="edit-book" data-acc-id="${acc.id}" class="bg-slate-100 hover:bg-slate-200 text-slate-600 p-2 rounded-xl transition-colors min-h-[44px] min-w-[44px] flex items-center justify-center" title="Edit Buku Tabungan" aria-label="Edit Buku Tabungan">
+                                    <i data-lucide="pencil" class="w-4 h-4"></i>
+                                </button>
                                 <button type="button" data-action="add-budget" data-acc-id="${acc.id}" class="bg-indigo-50 text-indigo-700 p-2 rounded-xl hover:bg-indigo-100 transition-colors min-h-[44px] min-w-[44px] flex items-center justify-center" title="Tambah Anggaran Baru">
                                     <i data-lucide="plus" class="w-4 h-4"></i>
                                 </button>
@@ -2879,82 +3184,285 @@ endif;
             }
         }
 
-        function renderUserTransactions() {
-            const list = document.getElementById('u-all-list');
-            if(!list) return;
-            const sortedTrx = getSortedTransactions();
+        // --- KALENDER PENGELUARAN (v2 §7 & §9) ---
+        async function loadExpenseCalendar(ym) {
+            const currentYm = toLocalDateStr(new Date()).slice(0, 7);
+            const targetYm = (ym && /^\d{4}-\d{2}$/.test(ym) && ym <= currentYm) ? ym : currentYm;
+            calendarMonth = targetYm;
 
-            const keyword = userTrxSearch.trim().toLowerCase();
-            const filtered = keyword
-                ? sortedTrx.filter(t => (t.note || '').toLowerCase().includes(keyword))
-                : sortedTrx;
+            const picker = document.getElementById('u-cal-month-picker');
+            if (picker) {
+                picker.value = targetYm;
+                picker.max = currentYm;
+            }
+            const nextBtn = document.getElementById('u-cal-next');
+            if (nextBtn) nextBtn.disabled = targetYm >= currentYm;
 
-            const totalItems = filtered.length;
-            const totalPages = Math.max(1, Math.ceil(totalItems / USER_TRX_PAGE_SIZE));
-            if (userTrxPage > totalPages) userTrxPage = totalPages;
-            if (userTrxPage < 1) userTrxPage = 1;
-            const start = (userTrxPage - 1) * USER_TRX_PAGE_SIZE;
-            const pageItems = filtered.slice(start, start + USER_TRX_PAGE_SIZE);
+            try {
+                const res = await fetch(`api/transaksi.php?action=calendar&month=${encodeURIComponent(targetYm)}`);
+                const json = await res.json();
+                if (json.status === 'success') {
+                    calendarData = json.data;
+                } else {
+                    showToast(json.message || 'Gagal memuat kalender.', 'error');
+                }
+            } catch (err) {
+                showToast('Gagal memuat kalender pengeluaran.', 'error');
+            }
+            renderExpenseCalendar();
+        }
 
-            if (pageItems.length === 0) {
-                list.innerHTML = `<tr><td colspan="9" class="px-6 py-6 text-center text-slate-400 italic">${keyword ? 'Tidak ada transaksi dengan nama pengeluaran tersebut.' : 'Belum ada transaksi tercatat.'}</td></tr>`;
-            } else {
-                list.innerHTML = pageItems.map(t => {
-                const catObj = categories.find(c => c.id === t.categoryId);
-                const catLabel = catObj ? catObj.name : t.category;
+        function shiftCalendarMonth(delta) {
+            if (!calendarMonth) calendarMonth = toLocalDateStr(new Date()).slice(0, 7);
+            const [y, m] = calendarMonth.split('-').map(Number);
+            const d = new Date(y, m - 1 + delta, 1);
+            const nextYm = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+            const currentYm = toLocalDateStr(new Date()).slice(0, 7);
+            if (nextYm > currentYm) return;
+            loadExpenseCalendar(nextYm);
+        }
 
-                return `
-                    <tr class="hover:bg-slate-50 transition-colors">
-                        <td class="px-6 py-4 text-xs font-bold text-slate-400">${esc(formatDate(t.date))}</td>
-                        <td class="px-6 py-4 font-bold text-slate-800">
-                            <span>${esc(t.note)}</span>
-                        </td>
-                        <td class="px-6 py-4 text-xs text-slate-500 font-medium">${esc(t.accountName)}</td>
-                        <td class="px-6 py-4"><span class="bg-slate-100 text-slate-700 px-2 py-1 rounded-lg text-[10px] font-bold">${esc(t.budgetName || 'Bebas')}</span></td>
-                        <td class="px-6 py-4"><span class="bg-indigo-50 text-indigo-700 px-2 py-0.5 rounded text-[10px] font-bold uppercase">${esc(t.importance || 'Kebutuhan')}</span></td>
-                        <td class="px-6 py-4 text-xs">
-                            <span class="bg-slate-100 text-slate-700 px-2 py-1 rounded-lg font-bold">${esc(catLabel)}</span>
-                        </td>
-                        <td class="px-6 py-4 text-xs">
-                            ${t.receipt ?
-                                `<button onclick="viewReceipt('${t.id}')" class="text-indigo-600 hover:text-indigo-800 font-bold underline flex items-center gap-1 focus:outline-none">
-                                    <i data-lucide="eye" class="w-3.5 h-3.5"></i> lihat foto
-                                 </button>` :
-                                `<span class="text-slate-400 font-semibold">Tidak ada foto</span>`
-                            }
-                        </td>
-                        <td class="px-6 py-4 text-right font-black text-rose-500">-${formatIDR(t.amount)}</td>
-                        <td class="px-6 py-4 text-center whitespace-nowrap">
-                            <button onclick="editTransaction(${t.id})" class="min-h-[44px] inline-flex items-center gap-1 text-xs bg-indigo-50 hover:bg-indigo-100 text-indigo-700 px-3 py-2 rounded-lg font-extrabold transition-all focus:outline-none">
-                                <i data-lucide="edit-3" class="w-3.5 h-3.5"></i> Edit
-                            </button>
-                            <button onclick="deleteTransaction(${t.id})" class="min-h-[44px] inline-flex items-center gap-1 text-xs bg-rose-50 hover:bg-rose-100 text-rose-700 px-3 py-2 rounded-lg font-extrabold transition-all focus:outline-none ml-1">
-                                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Hapus
-                            </button>
-                        </td>
-                    </tr>
-                `;
-                }).join('');
+        function jumpCalendarMonth(ym) {
+            if (ym) loadExpenseCalendar(ym);
+        }
+
+        function resetCalendarToCurrentMonth() {
+            const currentYm = toLocalDateStr(new Date()).slice(0, 7);
+            loadExpenseCalendar(currentYm);
+        }
+
+        function renderExpenseCalendar() {
+            const grid = document.getElementById('u-cal-grid');
+            const summaryEl = document.getElementById('u-cal-summary');
+            const badgeEl = document.getElementById('u-cal-score-badge');
+            if (!grid) return;
+
+            const currentYm = toLocalDateStr(new Date()).slice(0, 7);
+            const todayStr = toLocalDateStr(new Date());
+            const activeYm = (calendarData && calendarData.periode) ? calendarData.periode : (calendarMonth || currentYm);
+            const picker = document.getElementById('u-cal-month-picker');
+            if (picker) {
+                picker.value = activeYm;
+                picker.max = currentYm;
+            }
+            const nextBtn = document.getElementById('u-cal-next');
+            if (nextBtn) nextBtn.disabled = activeYm >= currentYm;
+
+            if (!calendarData) {
+                grid.innerHTML = `<div class="col-span-7 py-10 text-center text-xs text-slate-400 italic">Memuat kalender pengeluaran...</div>`;
+                return;
             }
 
-            safeSetText('u-trx-page-info', `Halaman ${userTrxPage} dari ${totalPages} (${totalItems} transaksi)`);
-            const prevBtn = document.getElementById('u-trx-prev');
-            const nextBtn = document.getElementById('u-trx-next');
-            if (prevBtn) prevBtn.disabled = userTrxPage <= 1;
-            if (nextBtn) nextBtn.disabled = userTrxPage >= totalPages;
+            if (badgeEl) {
+                if (calendarData.bulan_lampau && calendarData.skor_bulan) {
+                    const sb = calendarData.skor_bulan;
+                    if (sb.tersedia) {
+                        const cls = sb.status === 'Sehat'
+                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
+                            : (sb.status === 'Waspada'
+                                ? 'bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100'
+                                : 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100');
+                        badgeEl.innerHTML = `<button type="button" data-open-snapshot="1" class="min-h-[36px] px-3 py-1 rounded-full border text-xs font-black transition-colors ${cls}">Skor Bulan Ini: ${esc(sb.skor)} (${esc(sb.status)})</button>`;
+                    } else if (sb.alasan === 'sebelum_fitur') {
+                        badgeEl.innerHTML = `<span class="px-3 py-1 rounded-full bg-slate-100 text-slate-500 border border-slate-200 text-[11px] font-bold">Sebelum fitur skor bulanan</span>`;
+                    } else {
+                        badgeEl.innerHTML = `<span class="px-3 py-1 rounded-full bg-slate-100 text-slate-500 border border-slate-200 text-[11px] font-bold">Skor: Tanpa data</span>`;
+                    }
+                } else {
+                    badgeEl.innerHTML = `<span class="px-3 py-1 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-100 text-[11px] font-bold">Bulan Berjalan</span>`;
+                }
+            }
 
+            const [yr, mo] = activeYm.split('-').map(Number);
+            const firstWeekday = (new Date(yr, mo - 1, 1).getDay() + 6) % 7; // 0 = Sen .. 6 = Min
+            const daysInMonth = calendarData.hari_dalam_bulan || new Date(yr, mo, 0).getDate();
+            const hariMap = {};
+            (calendarData.hari || []).forEach(h => { hariMap[h.tanggal] = h; });
+
+            const cells = [];
+            for (let i = 0; i < firstWeekday; i++) {
+                cells.push(`<div class="rounded-xl bg-slate-50/50 border border-slate-100/60 min-h-[58px] md:min-h-[76px]"></div>`);
+            }
+            for (let d = 1; d <= daysInMonth; d++) {
+                const dateStr = `${activeYm}-${String(d).padStart(2, '0')}`;
+                const info = hariMap[dateStr] || null;
+                const isFuture = dateStr > todayStr;
+                const isToday = dateStr === todayStr;
+                const level = info ? Number(info.level || 0) : 0;
+
+                const levelCls = level >= 4 ? 'bg-rose-50 border-rose-200 hover:border-rose-400'
+                    : (level === 3 ? 'bg-amber-50 border-amber-200 hover:border-amber-400'
+                    : (level === 2 ? 'bg-indigo-100/80 border-indigo-200 hover:border-indigo-400'
+                    : (level === 1 ? 'bg-indigo-50/60 border-indigo-100 hover:border-indigo-300'
+                    : 'bg-white border-slate-100 hover:border-indigo-200')));
+
+                const todayRing = isToday ? 'ring-2 ring-indigo-500 ring-offset-1' : '';
+                const disabledCls = isFuture ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer';
+
+                cells.push(`
+                    <button type="button" ${isFuture ? 'disabled' : `data-cal-date="${esc(dateStr)}"`} class="min-w-0 min-h-[58px] md:min-h-[76px] p-1.5 md:p-2 rounded-xl border text-left flex flex-col justify-between transition-all ${levelCls} ${todayRing} ${disabledCls}">
+                        <div class="flex items-center justify-between gap-1 w-full">
+                            <span class="text-[11px] md:text-xs font-black ${isToday ? 'text-indigo-700' : 'text-slate-700'}">${d}</span>
+                            ${info ? `<span class="hidden sm:inline text-[10px] font-bold text-slate-400">${info.jumlah}x</span>` : ''}
+                        </div>
+                        ${info ? `<span class="text-[10px] md:text-[11px] font-black text-rose-600 truncate w-full">${esc(info.label_k)}</span>` : `<span class="text-[10px] text-slate-300 hidden md:inline">—</span>`}
+                    </button>
+                `);
+            }
+            grid.innerHTML = cells.join('');
+
+            if (summaryEl && calendarData.ringkasan) {
+                const rg = calendarData.ringkasan;
+                const terborosTxt = rg.hari_terboros
+                    ? `${Number(rg.hari_terboros.tanggal.slice(8, 10))} (${formatIDR(rg.hari_terboros.total)})`
+                    : '—';
+                summaryEl.innerHTML = `
+                    <div class="bg-slate-50 rounded-2xl p-3 border border-slate-100">
+                        <span class="text-[10px] font-black text-slate-400 uppercase block">Total Bulan</span>
+                        <span class="text-sm font-black text-slate-800">${formatIDR(rg.total_bulan || 0)}</span>
+                    </div>
+                    <div class="bg-slate-50 rounded-2xl p-3 border border-slate-100">
+                        <span class="text-[10px] font-black text-slate-400 uppercase block">Hari Tercatat</span>
+                        <span class="text-sm font-black text-indigo-700">${rg.hari_tercatat || 0} hari</span>
+                    </div>
+                    <div class="bg-slate-50 rounded-2xl p-3 border border-slate-100">
+                        <span class="text-[10px] font-black text-slate-400 uppercase block">Rata-Rata Harian</span>
+                        <span class="text-sm font-black text-slate-800">${formatIDR(rg.rata_rata_harian || 0)}</span>
+                    </div>
+                    <div class="bg-slate-50 rounded-2xl p-3 border border-slate-100">
+                        <span class="text-[10px] font-black text-slate-400 uppercase block">Hari Terboros</span>
+                        <span class="text-sm font-black text-rose-600">${esc(terborosTxt)}</span>
+                    </div>
+                `;
+            }
+        }
+
+        function openCalendarDayModal(dateStr) {
+            if (!calendarData || !dateStr) return;
+            activeCalendarDay = dateStr;
+
+            const dObj = new Date(dateStr + 'T00:00:00');
+            const titleStr = dObj.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+            safeSetText('cal-day-title', titleStr);
+
+            const dayTrxs = (calendarData.transaksi || []).filter(t => t.tanggal === dateStr);
+            const dayTotal = dayTrxs.reduce((s, t) => s + Number(t.nominal || 0), 0);
+            safeSetText('cal-day-total', `Total hari ini: ${formatIDR(dayTotal)} (${dayTrxs.length} transaksi)`);
+
+            const pastNote = document.getElementById('cal-day-past-note');
+            if (pastNote) {
+                if (calendarData.bulan_lampau) pastNote.classList.remove('hidden');
+                else pastNote.classList.add('hidden');
+            }
+
+            const listEl = document.getElementById('cal-day-list');
+            if (listEl) {
+                if (dayTrxs.length === 0) {
+                    listEl.innerHTML = `<div class="py-6 text-center text-xs text-slate-400 italic bg-slate-50 rounded-2xl border border-slate-100">Belum ada transaksi tercatat pada tanggal ini.</div>`;
+                } else {
+                    listEl.innerHTML = dayTrxs.map(t => `
+                        <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2">
+                            <div class="flex justify-between items-start gap-2">
+                                <div class="min-w-0">
+                                    <p class="font-bold text-slate-800 text-sm truncate">${esc(t.keterangan)}</p>
+                                    <p class="text-[11px] text-slate-500 font-semibold">${esc(t.buku)} · ${esc(t.anggaran || 'Bebas')} (${esc(t.tingkat)})</p>
+                                </div>
+                                <span class="font-black text-rose-600 text-sm flex-shrink-0">-${formatIDR(t.nominal)}</span>
+                            </div>
+                            <div class="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-200/70">
+                                <div class="flex flex-wrap gap-1.5">
+                                    <span class="bg-white border border-slate-200 text-slate-700 px-2 py-0.5 rounded-lg text-[10px] font-bold">${esc(t.kategori)}</span>
+                                    <span class="bg-indigo-50 text-indigo-700 px-2 py-0.5 rounded-lg text-[10px] font-bold uppercase">${esc(t.prioritas || 'Kebutuhan')}</span>
+                                </div>
+                                <div class="flex items-center gap-1">
+                                    ${t.ada_struk ? `<button type="button" data-cal-action="receipt" data-trx-id="${t.id}" class="min-h-[36px] px-2.5 text-xs font-bold text-indigo-600 hover:bg-indigo-50 rounded-lg">Struk</button>` : ''}
+                                    <button type="button" data-cal-action="edit" data-trx-id="${t.id}" class="min-h-[36px] px-2.5 text-xs font-bold text-slate-700 hover:bg-slate-200 rounded-lg">Edit</button>
+                                    <button type="button" data-cal-action="delete" data-trx-id="${t.id}" class="min-h-[36px] px-2.5 text-xs font-bold text-rose-600 hover:bg-rose-50 rounded-lg">Hapus</button>
+                                </div>
+                            </div>
+                        </div>
+                    `).join('');
+                }
+            }
+
+            openModal('modal-calendar-day');
             lucide.createIcons();
         }
 
-        function changeUserTrxPage(delta) {
-            userTrxPage += delta;
-            renderUserTransactions();
+        function openSnapshotSummaryModal() {
+            if (!calendarData || !calendarData.skor_bulan || !calendarData.skor_bulan.tersedia) return;
+            const sb = calendarData.skor_bulan;
+            const rincian = sb.rincian || {};
+            safeSetText('snap-modal-title', `${getMonthNameID(calendarData.periode)} — Skor ${sb.skor} (${sb.status})`);
+
+            const ind = rincian.indicators || {};
+            const indRows = [
+                { key: 'saldo', label: 'Ketahanan Saldo' },
+                { key: 'anggaran', label: 'Kepatuhan Anggaran' },
+                { key: 'komposisi', label: 'Komposisi 30 Hari' }
+            ].map(item => {
+                const d = ind[item.key] || {};
+                const sTxt = (d.available && d.score !== null && d.score !== undefined) ? `${Math.round(d.score)}/100` : 'Belum ada data';
+                return `<div class="flex justify-between py-1.5 border-b border-slate-100"><span class="font-bold text-slate-600">${esc(item.label)}</span><span class="font-black text-slate-800">${esc(sTxt)}</span></div>`;
+            }).join('');
+
+            const pens = Array.isArray(rincian.penyebab_turun) ? rincian.penyebab_turun.slice(0, 3) : [];
+            const penHtml = pens.length > 0
+                ? `<div class="bg-rose-50 border border-rose-200 rounded-xl p-3 space-y-1"><p class="font-black text-rose-700 uppercase text-[10px]">Penyebab Penurunan</p>${pens.map(p => `<div class="flex justify-between"><span>${esc(p.sumber)}</span><span class="font-black text-rose-600">-${esc(p.poin_hilang)} poin</span></div>`).join('')}</div>`
+                : '';
+
+            const recs = Array.isArray(rincian.rekomendasi) ? rincian.rekomendasi.slice(0, 3) : [];
+            const recHtml = recs.length > 0
+                ? `<div class="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-1"><p class="font-black text-indigo-700 uppercase text-[10px]">Catatan Periode Ini</p>${recs.map(r => `<p class="text-slate-600">• ${esc(r)}</p>`).join('')}</div>`
+                : '';
+
+            const bodyEl = document.getElementById('snap-modal-body');
+            if (bodyEl) {
+                bodyEl.innerHTML = `
+                    <div class="flex items-center justify-between bg-indigo-50/60 border border-indigo-100 rounded-xl px-3 py-2">
+                        <span class="font-bold text-indigo-900">Keyakinan Data</span>
+                        <span class="font-black text-indigo-700">${esc(sb.keyakinan || 'Rendah')}</span>
+                    </div>
+                    <div class="space-y-1">${indRows}</div>
+                    ${penHtml}
+                    ${recHtml}
+                `;
+            }
+            openModal('modal-snapshot-summary');
         }
 
-        function handleUserTrxSearch(value) {
-            userTrxSearch = value;
-            userTrxPage = 1;
-            renderUserTransactions();
+        function handleCalendarSearchInput(value) {
+            clearTimeout(_calSearchTimer);
+            const resultsEl = document.getElementById('u-cal-search-results');
+            const q = (value || '').trim();
+            if (!resultsEl) return;
+            if (q.length < 2) {
+                resultsEl.classList.add('hidden');
+                resultsEl.innerHTML = '';
+                return;
+            }
+            _calSearchTimer = setTimeout(async () => {
+                try {
+                    const res = await fetch(`api/transaksi.php?action=search&q=${encodeURIComponent(q)}&limit=15`);
+                    const json = await res.json();
+                    if (json.status !== 'success') return;
+                    const rows = Array.isArray(json.data) ? json.data : [];
+                    if (rows.length === 0) {
+                        resultsEl.innerHTML = `<div class="px-4 py-3 text-xs text-slate-400 italic">Tidak ada pengeluaran cocok dengan "${esc(q)}".</div>`;
+                    } else {
+                        resultsEl.innerHTML = rows.map(r => `
+                            <button type="button" data-cal-jump-date="${esc(r.tanggal)}" class="w-full text-left px-4 py-2.5 hover:bg-indigo-50 border-b border-slate-100 last:border-b-0 flex justify-between items-center gap-3">
+                                <div class="min-w-0">
+                                    <p class="text-xs font-bold text-slate-800 truncate">${esc(r.keterangan)}</p>
+                                    <p class="text-[10px] text-slate-400 font-semibold">${esc(r.tanggal)}</p>
+                                </div>
+                                <span class="text-xs font-black text-rose-600 flex-shrink-0">-${formatIDR(r.nominal)}</span>
+                            </button>
+                        `).join('');
+                    }
+                    resultsEl.classList.remove('hidden');
+                } catch (err) {}
+            }, 250);
         }
 
         // --- NERACA BUKU BESAR GENERATOR & RANGE FILTER ---
@@ -3391,6 +3899,37 @@ endif;
             return `<span class="bg-slate-100 text-slate-500 border border-slate-200 text-[10px] font-black px-3 py-1 rounded-full uppercase">Belum ada data</span>`;
         }
 
+        function roleBadgeHtml(u) {
+            if (Number(u.is_super_admin) === 1) {
+                return `<span class="bg-purple-50 text-purple-700 border border-purple-200 text-[10px] font-black px-2.5 py-1 rounded-full uppercase whitespace-nowrap">Super Admin</span>`;
+            }
+            if (u.role === 'admin') {
+                return `<span class="bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-black px-2.5 py-1 rounded-full uppercase whitespace-nowrap">Admin</span>`;
+            }
+            return `<span class="bg-slate-100 text-slate-600 border border-slate-200 text-[10px] font-black px-2.5 py-1 rounded-full uppercase whitespace-nowrap">User</span>`;
+        }
+
+        async function promoteUserToAdmin(userId, userName) {
+            if (!confirm(`Jadikan "${userName}" sebagai Admin? Pengguna tetap bisa menggunakan fitur user.`)) return;
+            try {
+                const res = await fetch('api/admin.php?action=promote', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ user_id: userId })
+                });
+                const data = await res.json();
+                if (data.status === 'success') {
+                    showToast(data.message || 'Pengguna berhasil dipromosikan menjadi Admin.', 'success');
+                    await loadAdminUsers();
+                    loadAdminLogs();
+                } else {
+                    showToast(data.message || 'Gagal mempromosikan pengguna.', 'error');
+                }
+            } catch (err) {
+                showToast('Gagal terhubung ke server.', 'error');
+            }
+        }
+
         function renderAdminUsersTable() {
             const uList = document.getElementById('a-users-list');
             if (!uList) return;
@@ -3418,12 +3957,13 @@ endif;
             const pageItems = sorted.slice(start, start + ADMIN_USERS_PAGE_SIZE);
 
             if (pageItems.length === 0) {
-                uList.innerHTML = `<tr><td colspan="5" class="px-6 py-4 text-center text-slate-400 italic">${keyword ? 'Tidak ada pengguna dengan email tersebut.' : 'Belum ada data pengguna.'}</td></tr>`;
+                uList.innerHTML = `<tr><td colspan="6" class="px-6 py-4 text-center text-slate-400 italic">${keyword ? 'Tidak ada pengguna dengan email tersebut.' : 'Belum ada data pengguna.'}</td></tr>`;
             } else {
                 uList.innerHTML = pageItems.map(u => {
                     const financialStatusBadge = healthStatusBadgeHtml(u.health_status);
                     const scoreText = u.health_score !== null && u.health_score !== undefined ? `${u.health_score}%` : '—';
                     const isYou = u.id === CURRENT_USER_ID;
+                    const canPromote = CURRENT_USER_IS_SUPER_ADMIN === 1 && u.role === 'user';
 
                     return `
                         <tr class="hover:bg-slate-50">
@@ -3432,10 +3972,12 @@ endif;
                                 ${isYou ? `<span class="ml-1.5 text-[10px] font-black text-indigo-500 uppercase">(Anda)</span>` : ''}
                                 <div class="text-[11px] text-slate-400 font-semibold">${esc(u.email)}</div>
                             </td>
+                            <td class="px-6 py-4 text-center">${roleBadgeHtml(u)}</td>
                             <td class="px-6 py-4 text-center">${financialStatusBadge}</td>
                             <td class="px-6 py-4 text-center font-black text-slate-700">${esc(scoreText)}</td>
                             <td class="px-6 py-4 text-right font-black text-slate-700">${formatIDR(u.balance)}</td>
-                            <td class="px-6 py-4 text-right font-black text-slate-700">
+                            <td class="px-6 py-4 text-right font-black text-slate-700 whitespace-nowrap space-x-1">
+                                ${canPromote ? `<button type="button" data-promote-user="${u.id}" data-promote-name="${esc(u.name)}" class="min-h-[44px] bg-purple-50 hover:bg-purple-100 text-purple-700 rounded-xl px-3 py-2 text-xs font-black">Jadikan Admin</button>` : ''}
                                 <button type="button" data-user-summary="${u.id}" class="min-h-[44px] text-indigo-600 hover:text-indigo-800 px-3 py-2">Lihat Detail</button>
                             </td>
                         </tr>
@@ -3605,10 +4147,17 @@ endif;
             const budgetSelect = document.getElementById('trx-budget');
             if (!budgetSelect) return;
 
+            const trxDateVal = document.getElementById('trx-date')?.value || toLocalDateStr(new Date());
+            const selectedMonth = trxDateVal.slice(0, 7);
+
             const targetAcc = accounts.find(a => a.id === accountId);
-            if (targetAcc && targetAcc.budgets && targetAcc.budgets.length > 0) {
+            const eligibleBudgets = (targetAcc && Array.isArray(targetAcc.budgets))
+                ? targetAcc.budgets.filter(b => !b.periodePertama || b.periodePertama <= selectedMonth)
+                : [];
+
+            if (eligibleBudgets.length > 0) {
                 const optionsHtml = `<option value="free">Bebas (Tanpa Anggaran)</option>` +
-                    targetAcc.budgets.map(b => `<option value="${b.id}">${esc(b.name)} (Limit: ${formatIDR(b.limit)})</option>`).join('');
+                    eligibleBudgets.map(b => `<option value="${b.id}">${esc(b.name)} (Limit: ${formatIDR(b.limit)})</option>`).join('');
                 budgetSelect.innerHTML = optionsHtml;
             } else {
                 budgetSelect.innerHTML = `<option value="free">Bebas (Tanpa Anggaran)</option>`;
@@ -3655,22 +4204,28 @@ endif;
                     return;
                 }
 
-                const [resCat, resAcc, resTrx, resTiers, resNotif, resHealth] = await Promise.all([
+                if (!calendarMonth) {
+                    calendarMonth = toLocalDateStr(new Date()).slice(0, 7);
+                }
+
+                const [resCat, resAcc, resTrx, resTiers, resNotif, resHealth, resCal] = await Promise.all([
                     fetch('api/kategori.php'),
                     fetch('api/buku_tabungan.php'),
                     fetch('api/transaksi.php'),
                     fetch('api/tingkat_anggaran.php?action=list'),
                     fetch('api/notifikasi.php?action=list'),
                     fetch('api/kesehatan_finansial.php?mode=me'),
+                    fetch(`api/transaksi.php?action=calendar&month=${encodeURIComponent(calendarMonth)}`),
                 ]);
 
-                const [jsonCat, jsonAcc, jsonTrx, jsonTiers, jsonNotif, jsonHealth] = await Promise.all([
+                const [jsonCat, jsonAcc, jsonTrx, jsonTiers, jsonNotif, jsonHealth, jsonCal] = await Promise.all([
                     resCat.json(),
                     resAcc.json(),
                     resTrx.json(),
                     resTiers.json(),
                     resNotif.json(),
                     resHealth.json(),
+                    resCal.json(),
                 ]);
 
                 if (jsonCat.status === 'success') {
@@ -3700,8 +4255,10 @@ endif;
                             carry: parseFloat(b.bawa_sisa || 0),
                             spent: parseFloat(b.terpakai_bulan_ini || 0),
                             pct: parseFloat(b.persen_terpakai || 0),
-                            tingkatId: parseInt(b.tingkat_id, 10),
+                            tingkatId: (b.tingkat_id !== null && b.tingkat_id !== undefined) ? parseInt(b.tingkat_id, 10) : null,
+                            tingkatOtomatis: Number(b.tingkat_otomatis || 0) === 1,
                             tingkatName: b.nama_tingkat,
+                            periodePertama: b.periode_pertama || null,
                             paceStatus: b.status_laju,
                             periode: b.periode,
                             createdAt: b.created_at,
@@ -3742,6 +4299,10 @@ endif;
 
                 if (jsonHealth.status === 'success') {
                     healthData = jsonHealth.data;
+                }
+
+                if (jsonCal.status === 'success') {
+                    calendarData = jsonCal.data;
                 }
             } catch (err) {
                 console.error('Gagal mengambil data dari server:', err);
