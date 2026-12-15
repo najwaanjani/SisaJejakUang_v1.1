@@ -1,5 +1,6 @@
 <?php
 // config/db.php
+date_default_timezone_set('Asia/Jakarta');
 
 $host = '127.0.0.1:3307';
 $db   = 'db_sisajejakuang';
@@ -16,6 +17,7 @@ $options = [
 
 try {
     $pdo = new PDO($dsn, $user, $pass, $options);
+    $pdo->exec("SET time_zone = '+07:00'");
 } catch (\PDOException $e) {
     // Kembalikan respons error JSON jika diakses dari API
     header('Content-Type: application/json');
