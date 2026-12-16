@@ -1,0 +1,14 @@
+{
+    "name": "sisajejakuang/app",
+    "description": "SisaJejakUang v2 - Pengujian PHPUnit",
+    "type": "project",
+    "require": {
+        "php": ">=8.0"
+    },
+    "require-dev": {
+        "phpunit/phpunit": "^9.6"
+    },
+    "scripts": {
+        "test": "phpunit"
+    }
+}

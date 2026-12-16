@@ -1,7 +1,8 @@
 <?php
 // api/transaksi.php
 session_start();
-require_once __DIR__ . '/../config/db.php';
+require_once __DIR__ . '/../../config/db.php';
+require_once __DIR__ . '/../lib/autoload.php';
 
 header('Content-Type: application/json');
 
@@ -10,19 +11,38 @@ if (!isset($_SESSION['user_id'])) {
     exit;
 }
 
-$userId = $_SESSION['user_id'];
+$userId = (int) $_SESSION['user_id'];
+$actor = (string) ($_SESSION['email'] ?? "user:{$userId}");
 $method = $_SERVER['REQUEST_METHOD'];
-
-// Helper untuk log audit
-function writeLog($pdo, $actor, $action, $status = 'success') {
-    try {
-        $stmt = $pdo->prepare("INSERT INTO tb_system_logs (actor, action, status) VALUES (?, ?, ?)");
-        $stmt->execute([$actor, $action, $status]);
-    } catch (Exception $e) {}
-}
 
 try {
     if ($method === 'GET') {
+        $action = $_GET['action'] ?? 'list';
+
+        if ($action === 'calendar') {
+            $month = $_GET['month'] ?? null;
+            $data = DailyExpenseService::month($pdo, $userId, $month);
+            echo json_encode(['status' => 'success', 'data' => $data]);
+            exit;
+        }
+
+        if ($action === 'search') {
+            $q = (string) ($_GET['q'] ?? '');
+            $data = DailyExpenseService::search($pdo, $userId, $q);
+            echo json_encode(['status' => 'success', 'data' => $data]);
+            exit;
+        }
+
+        if ($action === 'receipt') {
+            $id = (int) ($_GET['id'] ?? 0);
+            $receipt = DailyExpenseService::receipt($pdo, $userId, $id);
+            echo json_encode([
+                'status' => 'success',
+                'data'   => ['id' => $id, 'bukti_pengeluaran' => $receipt],
+            ]);
+            exit;
+        }
+
         $startDate = $_GET['start_date'] ?? null;
         $endDate = $_GET['end_date'] ?? null;
         $bukuTabunganId = $_GET['buku_tabungan_id'] ?? null;
@@ -58,8 +78,11 @@ try {
         exit;
     }
 
-    elseif ($method === 'POST') {
-        $input = json_decode(file_get_contents('php://input'), true) ?? $_POST;
+    if ($method === 'POST') {
+        $input = json_decode(file_get_contents('php://input'), true);
+        if (!is_array($input)) {
+            $input = $_POST;
+        }
         $action = $_GET['action'] ?? $input['action'] ?? 'create';
 
         if ($action === 'create') {
@@ -193,8 +216,8 @@ try {
                 exit;
             }
         }
-        
-        elseif ($action === 'update') {
+
+        if ($action === 'update') {
             $id = (int) ($input['id'] ?? 0);
             $buku_tabungan_id = (int) ($input['buku_tabungan_id'] ?? 0);
             $anggaran_id = !empty($input['anggaran_id']) ? (int) $input['anggaran_id'] : null;
@@ -340,61 +363,21 @@ try {
             }
         }
 
-        elseif ($action === 'delete') {
-            // Hapus Transaksi & Kembalikan Saldo Buku Tabungan
+        if ($action === 'delete') {
             $id = (int) ($input['id'] ?? 0);
-
-            if ($id <= 0) {
-                echo json_encode(['status' => 'error', 'message' => 'ID transaksi tidak valid.']);
-                exit;
-            }
-
-            $pdo->beginTransaction();
-
-            try {
-                // 1. Dapatkan info transaksi & kunci baris transaksi untuk integritas
-                $stmt = $pdo->prepare("SELECT * FROM tb_transaksi WHERE id = ? AND user_id = ? FOR UPDATE");
-                $stmt->execute([$id, $userId]);
-                $trx = $stmt->fetch();
-
-                if (!$trx) {
-                    $pdo->rollBack();
-                    echo json_encode(['status' => 'error', 'message' => 'Transaksi tidak ditemukan atau bukan milik Anda.']);
-                    exit;
-                }
-
-                $nominal = (float) $trx['nominal'];
-                $buku_tabungan_id = (int) $trx['buku_tabungan_id'];
-                $keterangan = $trx['keterangan'];
-
-                // 2. Kembalikan saldo buku tabungan terkait
-                $stmt = $pdo->prepare("UPDATE tb_buku_tabungan SET saldo_saat_ini = saldo_saat_ini + ? WHERE id = ?");
-                $stmt->execute([$nominal, $buku_tabungan_id]);
-
-                // 3. Hapus transaksi dari database
-                $stmt = $pdo->prepare("DELETE FROM tb_transaksi WHERE id = ?");
-                $stmt->execute([$id]);
-
-                $pdo->commit();
-
-                writeLog($pdo, $_SESSION['email'], "Menghapus transaksi: $keterangan (Reversal Saldo Rp $nominal)");
-
-                echo json_encode(['status' => 'success', 'message' => 'Transaksi berhasil dihapus dan saldo tabungan telah dipulihkan.']);
-                exit;
-
-            } catch (Exception $e) {
-                $pdo->rollBack();
-                echo json_encode(['status' => 'error', 'message' => 'Gagal menghapus transaksi: ' . $e->getMessage()]);
-                exit;
-            }
+            TransaksiService::delete($pdo, $userId, $id, $actor);
+            echo json_encode([
+                'status' => 'success',
+                'message' => 'Transaksi berhasil dihapus dan saldo tabungan telah dipulihkan.',
+            ]);
+            exit;
         }
-    }
 
-    else {
-        echo json_encode(['status' => 'error', 'message' => 'Method tidak diizinkan.']);
+        echo json_encode(['status' => 'error', 'message' => 'Action tidak dikenali.']);
         exit;
     }
-} catch (Exception $e) {
-    echo json_encode(['status' => 'error', 'message' => 'Gagal memproses transaksi: ' . $e->getMessage()]);
-    exit;
+
+    echo json_encode(['status' => 'error', 'message' => 'Method tidak diizinkan.']);
+} catch (Throwable $e) {
+    echo json_encode(['status' => 'error', 'message' => $e->getMessage()]);
 }

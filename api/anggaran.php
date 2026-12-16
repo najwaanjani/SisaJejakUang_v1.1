@@ -2,6 +2,7 @@
 // api/anggaran.php
 session_start();
 require_once __DIR__ . '/../config/db.php';
+require_once __DIR__ . '/../lib/autoload.php';
 
 header('Content-Type: application/json');
 
@@ -10,7 +11,8 @@ if (!isset($_SESSION['user_id'])) {
     exit;
 }
 
-$userId = $_SESSION['user_id'];
+$userId = (int) $_SESSION['user_id'];
+$actor = (string) ($_SESSION['email'] ?? "user:{$userId}");
 $method = $_SERVER['REQUEST_METHOD'];
 
 // Helper untuk log audit
@@ -44,7 +46,10 @@ try {
     }
 
     if ($method === 'POST') {
-        $input = json_decode(file_get_contents('php://input'), true) ?? $_POST;
+        $input = json_decode(file_get_contents('php://input'), true);
+        if (!is_array($input)) {
+            $input = $_POST;
+        }
         $action = $_GET['action'] ?? $input['action'] ?? 'create';
 
         if ($action === 'create') {
@@ -97,8 +102,7 @@ try {
             exit;
         }
 
-        elseif ($action === 'update') {
-            // Edit Anggaran
+        if ($action === 'update') {
             $id = (int) ($input['id'] ?? 0);
             $nama_anggaran = trim($input['nama_anggaran'] ?? '');
             $batas_limit = (float) ($input['batas_limit'] ?? 0);
@@ -152,77 +156,25 @@ try {
             exit;
         }
 
-        elseif ($action === 'delete') {
-            // Hapus Anggaran
+        if ($action === 'delete') {
             $id = (int) ($input['id'] ?? 0);
-
-            if ($id <= 0) {
-                echo json_encode(['status' => 'error', 'message' => 'ID anggaran tidak valid.']);
-                exit;
-            }
-
-            // Validasi kepemilikan anggaran via buku tabungan
-            $stmt = $pdo->prepare("
-                SELECT a.nama_anggaran, b.nama_buku 
-                FROM tb_anggaran a 
-                JOIN tb_buku_tabungan b ON a.buku_tabungan_id = b.id 
-                WHERE a.id = ? AND b.user_id = ?
-            ");
-            $stmt->execute([$id, $userId]);
-            $budget = $stmt->fetch();
-
-            if (!$budget) {
-                echo json_encode(['status' => 'error', 'message' => 'Anggaran tidak ditemukan atau bukan milik Anda.']);
-                exit;
-            }
-
-            $stmt = $pdo->prepare("DELETE FROM tb_anggaran WHERE id = ?");
-            $stmt->execute([$id]);
-
-            writeLog($pdo, $_SESSION['email'], "Menghapus Anggaran: " . $budget['nama_anggaran'] . " dari " . $budget['nama_buku']);
-
+            AnggaranService::delete($pdo, $userId, $id, $actor);
             echo json_encode(['status' => 'success', 'message' => 'Anggaran berhasil dihapus.']);
             exit;
         }
+
+        echo json_encode(['status' => 'error', 'message' => 'Action tidak dikenali.']);
+        exit;
     }
 
-    elseif ($method === 'DELETE') {
-        // Alternatif jika client mengirim request DELETE langsung
+    if ($method === 'DELETE') {
         $id = (int) ($_GET['id'] ?? 0);
-
-        if ($id <= 0) {
-            echo json_encode(['status' => 'error', 'message' => 'ID anggaran tidak valid.']);
-            exit;
-        }
-
-        $stmt = $pdo->prepare("
-            SELECT a.nama_anggaran, b.nama_buku 
-            FROM tb_anggaran a 
-            JOIN tb_buku_tabungan b ON a.buku_tabungan_id = b.id 
-            WHERE a.id = ? AND b.user_id = ?
-        ");
-        $stmt->execute([$id, $userId]);
-        $budget = $stmt->fetch();
-
-        if (!$budget) {
-            echo json_encode(['status' => 'error', 'message' => 'Anggaran tidak ditemukan atau bukan milik Anda.']);
-            exit;
-        }
-
-        $stmt = $pdo->prepare("DELETE FROM tb_anggaran WHERE id = ?");
-        $stmt->execute([$id]);
-
-        writeLog($pdo, $_SESSION['email'], "Menghapus Anggaran: " . $budget['nama_anggaran'] . " dari " . $budget['nama_buku']);
-
+        AnggaranService::delete($pdo, $userId, $id, $actor);
         echo json_encode(['status' => 'success', 'message' => 'Anggaran berhasil dihapus.']);
         exit;
     }
 
-    else {
-        echo json_encode(['status' => 'error', 'message' => 'Method tidak diizinkan.']);
-        exit;
-    }
-} catch (Exception $e) {
-    echo json_encode(['status' => 'error', 'message' => 'Gagal memproses anggaran: ' . $e->getMessage()]);
-    exit;
+    echo json_encode(['status' => 'error', 'message' => 'Method tidak diizinkan.']);
+} catch (Throwable $e) {
+    echo json_encode(['status' => 'error', 'message' => $e->getMessage()]);
 }
