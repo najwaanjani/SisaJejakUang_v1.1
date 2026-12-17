@@ -1,6 +1,6 @@
 # Dokumentasi CRUD & Alur Data — SisaJejakUang v2
 
-Dokumen ini merangkum 7 modul utama beserta input, proses/logika, output JSON, tabel basis data yang terlibat, dan diagram alur ringkas sesuai spesifikasi perbaikan v2 (`PANDUAN_PENGEMBANGAN_baru.md` & `panduan_perbaikan.md`).
+Dokumen ini merangkum 8 modul utama beserta input, proses/logika, output JSON, tabel basis data yang terlibat, dan diagram alur ringkas sesuai spesifikasi perbaikan v2 (`PANDUAN_PENGEMBANGAN_baru.md` & `panduan_perbaikan.md`) serta fitur Chat dua arah.
 
 ---
 
@@ -99,6 +99,17 @@ POST transaksi.php (create/update/delete)
 | Aspek | Rincian |
 |---|---|
 | **Input** | `POST api/admin.php?action=promote` (`user_id` target); `POST api/auth.php?action=delete_account`; seluruh endpoint admin (`api/admin.php`, `api/dashboard.php?mode=admin`, `api/kategori.php` create/delete). |
-| **Proses / Logika** | 1. **Verifikasi Peran dari DB (`A2`, `AdminRoleService::requireAdminFromDb`)**: setiap endpoint admin memeriksa `role` & `is_super_admin` langsung dari `tb_user` (bukan hanya `$_SESSION`), sekaligus menyegarkan `$_SESSION['role']` dan `$_SESSION['is_super_admin']` jika berubah.<br>2. **Pengangkatan Admin (`A4/A5`, `AdminRoleService::promoteToAdmin`)**: hanya diizinkan bila pemanggil memiliki `is_super_admin = 1` (admin biasa & user ditolak dengan HTTP 403). Target harus ada dan ber-`role = 'user'`; diperbarui ke `role = 'admin'` (`is_super_admin` tetap `0`) dan dicatat ke `tb_system_logs`.<br>3. **Proteksi Hapus Akun (`A6`, `AuthService::deleteAccount`)**: di dalam transaksi + `FOR UPDATE`, tolak jika pemanggil adalah `is_super_admin = 1` terakhir di sistem. |
+| **Proses / Logika** | 1. **Verifikasi Peran dari DB (`A2`, `AdminRoleService::requireAdminFromDb`)**: setiap endpoint admin memeriksa `role` & `is_super_admin` langsung dari `tb_user` (bukan hanya `$_SESSION`), sekaligus menyegarkan `$_SESSION['role']` dan `$_SESSION['is_super_admin']` jika berubah.<br>2. **Pengangkatan Admin (`A4/A5`, `AdminRoleService::promote`)**: hanya diizinkan bila pemanggil memiliki `is_super_admin = 1` (admin biasa & user ditolak dengan HTTP 403). Target harus ada dan ber-`role = 'user'`; diperbarui ke `role = 'admin'` (`is_super_admin` tetap `0`) dan dicatat ke `tb_system_logs`.<br>3. **Proteksi Hapus Akun (`A6`, `AuthService::deleteAccount`)**: di dalam transaksi + `FOR UPDATE`, tolak jika pemanggil adalah `is_super_admin = 1` terakhir di sistem. |
 | **Output** | JSON `{ status: 'success', message, data: { id, role, is_super_admin } }` pada `promote`, atau HTTP `403` / `400` jika tidak berwenang. |
 | **Tabel DB** | `tb_user`, `tb_system_logs`. |
+
+---
+
+## 8. Modul Chat Pengguna ↔ Administrator (`api/chat.php`, `ChatService`)
+
+| Aspek | Rincian |
+|---|---|
+| **Input** | `POST action=send` (`message`, dan `user_id` bila pengirim `admin`, wajib header `X-CSRF-Token`); `POST action=mark_read` (`user_id` bila `admin`, wajib `X-CSRF-Token`); `GET action=history` (`user_id` bila `admin`); `GET action=unread` (khusus `user`); `GET action=conversations` (khusus `admin`). |
+| **Proses / Logika** | 1. Validasi `$_SESSION['user_id']` dan baca peran aktual (`'user'` / `'admin'`) langsung dari `tb_user`.<br>2. Seluruh request `POST` diverifikasi dengan `hash_equals($_SESSION['chat_csrf_token'], $_SERVER['HTTP_X_CSRF_TOKEN'])` (`403` bila tidak cocok).<br>3. `ChatService::send`: validasi teks non-kosong maks. 2.000 karakter UTF-8, pastikan target percakapan ber-`role = 'user'`, simpan ke `tb_chat_messages`.<br>4. `ChatService::markRead`: menandai pesan dari pihak lawan sebagai `is_read = 1`.<br>5. `ChatService::history`: mengambil maksimal 200 pesan terbaru secara kronologis (`ORDER BY id ASC`), terisolasi per `user_id`.<br>6. `ChatService::conversations`: daftar seluruh pengguna `role = 'user'` beserta cuplikan pesan terakhir dan hitungan pesan belum dibaca. |
+| **Output** | JSON `{ status: 'success'|'error', data?, message? }` dengan HTTP status `200`, `201`, `400`, `401`, `403`, `404`, `405`, `422`, atau `500`. |
+| **Tabel DB** | `tb_chat_messages`, `tb_user`. |

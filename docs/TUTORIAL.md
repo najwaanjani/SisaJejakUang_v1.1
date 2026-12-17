@@ -93,6 +93,14 @@ Notifikasi dievaluasi hanya untuk periode **bulan berjalan** tanpa mengganggu po
 
 ---
 
+### 6. Chat dengan Administrator (Pengguna)
+
+- Pengguna (`role = 'user'`) memiliki **tombol chat mengambang biru** di **kanan bawah** layar (pada layar ponsel berada tepat di atas tombol `+` agar tetap mudah dijangkau tanpa menghalangi tombol transaksi maupun navigasi bawah).
+- Lencana angka merah menandakan jumlah balasan admin yang belum dibaca.
+- Klik tombol chat untuk membuka jendela percakapan, mengirim pesan (maks. 2.000 karakter), dan otomatis menandai balasan admin sebagai sudah dibaca. Pesan baru disegarkan otomatis tiap 5 detik.
+
+---
+
 ## B. Panduan Administrator & Super Admin
 
 ### 1. Beralih Mode & Dashboard Global Admin
@@ -102,13 +110,14 @@ Notifikasi dievaluasi hanya untuk periode **bulan berjalan** tanpa mengganggu po
 - Admin dan Super Admin dapat berpindah antara **Mode Admin** dan **Mode User** melalui tombol **Ubah Mode Tampilan**.
 - **Dashboard Global Admin** menampilkan statistik ekosistem (transaksi hari ini, total pengguna, total saldo ekosistem, rata-rata skor kesehatan pengguna, rasio kepatuhan anggaran, komparasi Kebutuhan vs Keinginan, **grafik tren 7 hari ekosistem**, dan log aktivitas terbaru).
 
-### 2. Audit Pengguna, Pengangkatan Admin & Ekspor SQL
+### 2. Chat Pengguna, Audit Pengguna, Pengangkatan Admin & Ekspor SQL
 
 ![Audit Pengguna Admin](screenshots/admin-users-audit.png)
 
+- **Chat Pengguna:** Buka menu **Chat Pengguna** di sidebar desktop (atau tombol **Chat** pada header mobile Admin) untuk melihat daftar pengguna beserta badge pesan belum dibaca, membaca riwayat percakapan (maks. 200 pesan terakhir), dan membalas pesan secara langsung.
 - **Tabel Audit Pengguna** menampilkan kolom **Peran** (`Super Admin`, `Admin`, `User`), status kesehatan, skor, saldo, dan tombol **Lihat Detail** (agregat privat tanpa rincian transaksi mentah).
 - **Mengangkat Pengguna Menjadi Admin (Khusus Super Admin):**
   1. Akun dengan status **Super Admin** melihat tombol **Jadikan Admin** pada baris pengguna biasa (`User`).
   2. Klik **Jadikan Admin** dan konfirmasi untuk mengubah peran menjadi `Admin` (aktivitas tercatat ke `tb_system_logs`). Admin biasa dan User ditolak server (`403`).
   3. Akun Super Admin terakhir dilindungi sistem dan tidak dapat dihapus permanen.
-- **Ekspor SQL:** tombol **Ekspor SQL** mengunduh cadangan penuh seluruh 10 tabel aktif (termasuk `tb_skor_bulanan` dan kolom `is_super_admin`).
+- **Ekspor SQL:** tombol **Ekspor SQL** mengunduh cadangan penuh seluruh 11 tabel aktif (termasuk `tb_skor_bulanan`, `tb_chat_messages`, dan kolom `is_super_admin`).

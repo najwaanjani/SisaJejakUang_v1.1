@@ -191,6 +191,9 @@ if (!$is_logged_in):
 <?php
 exit;
 endif;
+if (!isset($_SESSION['chat_csrf_token'])) {
+    $_SESSION['chat_csrf_token'] = bin2hex(random_bytes(32));
+}
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -218,6 +221,7 @@ endif;
             font-weight: 700;
             text-transform: uppercase;
         }
+        .chat-scroll { scrollbar-width: thin; scrollbar-color: #cbd5e1 transparent; }
     </style>
 </head>
 <body class="bg-slate-50 text-slate-900 min-h-screen">
@@ -287,6 +291,11 @@ endif;
                     </div>
                 </div>
                 <div class="flex items-center gap-2 flex-shrink-0">
+                    <button id="mobile-admin-chat-btn" onclick="showAdminPage('chats')" class="hidden relative min-h-[44px] min-w-[44px] px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold flex items-center justify-center gap-1.5 border border-slate-200" title="Chat Pengguna" aria-label="Chat Pengguna">
+                        <i data-lucide="messages-square" class="w-4 h-4"></i>
+                        <span>Chat</span>
+                        <span id="mobile-admin-chat-badge" class="hidden absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-black items-center justify-center"></span>
+                    </button>
                     <button id="mobile-export-sql-btn" onclick="downloadSQLScript()" class="hidden min-h-[44px] px-3 rounded-xl bg-indigo-50 text-indigo-700 text-xs font-bold flex items-center gap-1.5 border border-indigo-100" title="Ekspor SQL">
                         <i data-lucide="download" class="w-4 h-4"></i>
                         <span>SQL</span>
@@ -908,6 +917,34 @@ endif;
                     </div>
                 </div>
 
+                <!-- Admin Chat Pengguna Page -->
+                <div id="a-page-chats" class="a-page hidden space-y-6">
+                    <header>
+                        <h2 class="text-2xl md:text-3xl font-black text-slate-800">Chat Pengguna</h2>
+                        <p class="text-xs md:text-sm text-slate-500">Balas pesan pengguna secara langsung. Pesan tersimpan di database.</p>
+                    </header>
+                    <div class="glass-card rounded-3xl overflow-hidden shadow-sm grid grid-cols-1 lg:grid-cols-[minmax(16rem,0.8fr)_minmax(0,1.7fr)] min-h-[28rem] lg:min-h-[32rem]">
+                        <aside class="border-b lg:border-b-0 lg:border-r border-slate-200">
+                            <div class="p-5 border-b border-slate-100">
+                                <h3 class="font-black text-slate-800">Pengguna</h3>
+                            </div>
+                            <div id="admin-chat-conversations" class="max-h-[16rem] lg:max-h-[32rem] overflow-y-auto chat-scroll divide-y divide-slate-100">
+                                <p class="p-5 text-sm text-slate-400">Memuat daftar pengguna...</p>
+                            </div>
+                        </aside>
+                        <section class="min-w-0 flex flex-col">
+                            <div id="admin-chat-heading" class="px-5 py-4 border-b border-slate-100 font-black text-slate-700 text-sm md:text-base">Pilih pengguna untuk membuka percakapan</div>
+                            <div id="admin-chat-messages" class="flex-1 min-h-0 h-[20rem] md:h-[24rem] overflow-y-auto chat-scroll p-4 md:p-5 space-y-3 bg-slate-50/70" aria-live="polite">
+                                <p class="text-sm text-slate-400 text-center mt-20">Percakapan akan tampil di sini.</p>
+                            </div>
+                            <form id="admin-chat-form" class="p-4 border-t border-slate-100 flex gap-3">
+                                <textarea id="admin-chat-input" rows="2" maxlength="2000" placeholder="Tulis balasan..." disabled required class="flex-1 min-w-0 resize-none rounded-2xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-indigo-500 disabled:bg-slate-100"></textarea>
+                                <button type="submit" disabled class="admin-chat-send self-end min-h-[44px] bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 text-white font-bold rounded-xl px-5 py-3">Kirim</button>
+                            </form>
+                        </section>
+                    </div>
+                </div>
+
                 <!-- Admin Guide Page (PANDUAN ADMIN DIUPDATE) -->
                 <div id="a-page-guide" class="a-page hidden space-y-8">
                     <header>
@@ -923,9 +960,9 @@ endif;
                             </p>
                         </div>
                         <div class="glass-card p-6 rounded-3xl border-l-4 border-sky-600 space-y-3">
-                            <h4 class="font-bold flex items-center gap-2"><i data-lucide="users" class="w-5 h-5 text-sky-600"></i> Audit Pengguna &amp; Pengangkatan Admin</h4>
+                            <h4 class="font-bold flex items-center gap-2"><i data-lucide="users" class="w-5 h-5 text-sky-600"></i> Audit Pengguna, Chat &amp; Pengangkatan Admin</h4>
                             <p class="text-xs text-slate-500 leading-relaxed">
-                                Tabel <b>Audit Pengguna</b> menampilkan lencana peran (<b>Super Admin</b>, <b>Admin</b>, <b>User</b>) dan status kesehatan finansial berbasis skor. Klik <b>Lihat Detail</b> untuk membuka ringkasan agregat tanpa transaksi individual. Khusus <b>Super Admin</b>, tombol <b>Jadikan Admin</b> tersedia pada baris pengguna biasa (<code>user</code>) untuk mengangkat menjadi admin dan tercatat otomatis di log sistem.
+                                Tabel <b>Audit Pengguna</b> menampilkan lencana peran (<b>Super Admin</b>, <b>Admin</b>, <b>User</b>) dan status kesehatan finansial berbasis skor. Klik <b>Lihat Detail</b> untuk membuka ringkasan agregat tanpa transaksi individual, dan gunakan menu <b>Chat Pengguna</b> untuk membalas pesan pengguna secara langsung (diperbarui tiap 5 detik). Khusus <b>Super Admin</b>, tombol <b>Jadikan Admin</b> tersedia pada baris pengguna biasa (<code>user</code>) untuk mengangkat menjadi admin dan tercatat otomatis di log sistem.
                             </p>
                         </div>
                         <div class="glass-card p-6 rounded-3xl border-l-4 border-amber-600 space-y-3">
@@ -937,7 +974,7 @@ endif;
                         <div class="glass-card p-6 rounded-3xl border-l-4 border-rose-600 space-y-3">
                             <h4 class="font-bold flex items-center gap-2"><i data-lucide="database" class="w-5 h-5 text-rose-600"></i> Ekspor Database Asli (Live Dump)</h4>
                             <p class="text-xs text-slate-500 leading-relaxed">
-                                Tombol <b>Ekspor SQL</b> menghasilkan file <code>.sql</code> langsung dari seluruh tabel aktif saat ini (termasuk <code>tb_tingkat_anggaran</code>, <code>tb_periode_anggaran</code>, <code>tb_notifikasi</code>, <code>tb_skor_bulanan</code>, dan kolom <code>is_super_admin</code>), siap diimpor ke MySQL/MariaDB.
+                                Tombol <b>Ekspor SQL</b> menghasilkan file <code>.sql</code> langsung dari seluruh tabel aktif saat ini (termasuk <code>tb_tingkat_anggaran</code>, <code>tb_periode_anggaran</code>, <code>tb_notifikasi</code>, <code>tb_skor_bulanan</code>, <code>tb_chat_messages</code>, dan kolom <code>is_super_admin</code>), siap diimpor ke MySQL/MariaDB.
                             </p>
                         </div>
                     </div>
@@ -1005,6 +1042,32 @@ endif;
     <button id="mobile-fab-trx" onclick="openNewTransactionModal()" class="md:hidden fixed bottom-20 right-4 z-40 w-14 h-14 min-w-[56px] min-h-[56px] rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white shadow-xl shadow-indigo-200 flex items-center justify-center transition-all" title="Catat Pengeluaran" aria-label="Catat Pengeluaran">
         <i data-lucide="plus" class="w-6 h-6"></i>
     </button>
+
+    <?php if ($current_user['role'] === 'user'): ?>
+    <!-- WIDGET CHAT PENGGUNA DENGAN ADMIN (Kanan Bawah Desktop & Mobile di atas FAB) -->
+    <div id="user-chat-widget" class="fixed bottom-36 right-4 md:bottom-6 md:right-6 z-[45] flex flex-col items-end">
+        <section id="user-chat-panel" class="hidden mb-3 w-[min(24rem,calc(100vw-2rem))] max-h-[min(30rem,calc(100vh-15rem))] md:h-[min(34rem,calc(100vh-7rem))] md:max-h-none bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden flex-col">
+            <header class="bg-blue-600 text-white px-5 py-4 flex items-center justify-between flex-shrink-0">
+                <div>
+                    <h2 class="font-black">Chat dengan Admin</h2>
+                    <p class="text-xs text-blue-100">Kami siap membantu Anda</p>
+                </div>
+                <button type="button" onclick="toggleUserChat(false)" aria-label="Tutup chat" class="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full hover:bg-blue-700 text-xl leading-none">&times;</button>
+            </header>
+            <div id="user-chat-messages" class="flex-1 min-h-0 overflow-y-auto chat-scroll p-4 space-y-3 bg-slate-50" aria-live="polite">
+                <p class="text-sm text-slate-400 text-center mt-20">Memuat percakapan...</p>
+            </div>
+            <form id="user-chat-form" class="p-3 border-t border-slate-100 flex items-end gap-2 flex-shrink-0">
+                <textarea id="user-chat-input" rows="2" maxlength="2000" placeholder="Tulis pesan..." required class="flex-1 min-w-0 resize-none rounded-2xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-blue-500"></textarea>
+                <button type="submit" class="min-h-[44px] bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl px-4 py-3">Kirim</button>
+            </form>
+        </section>
+        <button type="button" id="user-chat-toggle-btn" onclick="toggleUserChat()" aria-label="Buka chat dengan Admin" class="relative w-14 h-14 min-w-[56px] min-h-[56px] rounded-full bg-blue-600 hover:bg-blue-700 text-white shadow-xl flex items-center justify-center transition-transform hover:scale-105">
+            <i data-lucide="message-circle" class="w-6 h-6"></i>
+            <span id="user-chat-badge" class="hidden absolute -top-1 -right-1 min-w-[20px] h-5 px-1 rounded-full bg-rose-500 text-white text-[10px] font-black items-center justify-center"></span>
+        </button>
+    </div>
+    <?php endif; ?>
 
     <!-- MODAL USER: BUAT / EDIT BUKU TABUNGAN (v2 B1) -->
     <div id="modal-account" class="fixed inset-0 z-[60] hidden flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
@@ -1316,7 +1379,15 @@ endif;
         const CURRENT_USER_ID = <?= (int) $_SESSION['user_id'] ?>;
         const CURRENT_USER_IS_SUPER_ADMIN = <?= (int) ($_SESSION['is_super_admin'] ?? 0) ?>;
         const INITIAL_ROLE = <?= json_encode($_SESSION['role']) ?>;
+        const SESSION_ROLE = INITIAL_ROLE === 'admin' ? 'admin' : 'user';
+        const CHAT_CSRF_TOKEN = <?= json_encode($_SESSION['chat_csrf_token']) ?>;
         let currentRole = INITIAL_ROLE === 'admin' ? 'admin' : 'user';
+
+        // --- CHAT STATE ---
+        let currentAdminChatUserId = null;
+        let adminChatUsers = [];
+        let userChatOpen = false;
+        let chatPollInProgress = false;
 
         // --- KALENDER PENGELUARAN STATE ---
         let calendarMonth = null;
@@ -1514,9 +1585,11 @@ endif;
             setupLedgerListeners();
             setupCurrencyInputListeners();
             setupDelegatedListeners();
+            setupChatForms();
 
             await loadData(currentRole);
             switchRole(currentRole);
+            startChatUpdates();
 
             const formEditUser = document.getElementById('form-edit-user-account');
             if (formEditUser) {
@@ -1699,6 +1772,7 @@ endif;
             const mobileFab = document.getElementById('mobile-fab-trx');
             const mobileSubtitle = document.getElementById('mobile-header-subtitle');
             const mobileExportBtn = document.getElementById('mobile-export-sql-btn');
+            const mobileAdminChatBtn = document.getElementById('mobile-admin-chat-btn');
             const mobileModeLabel = document.getElementById('mobile-mode-label');
 
             if (!dockMenu || !paneLinks) return;
@@ -1712,6 +1786,7 @@ endif;
                 paneTitle.innerText = 'Menu Pengguna';
                 if (mobileSubtitle) mobileSubtitle.innerText = 'Menu Pengguna';
                 if (mobileExportBtn) mobileExportBtn.classList.add('hidden');
+                if (mobileAdminChatBtn) mobileAdminChatBtn.classList.add('hidden');
                 if (mobileModeLabel) mobileModeLabel.innerText = 'Ke Admin';
                 if (mobileFab) mobileFab.classList.remove('hidden');
 
@@ -1775,11 +1850,17 @@ endif;
                 paneTitle.innerText = 'Menu Admin';
                 if (mobileSubtitle) mobileSubtitle.innerText = 'Menu Admin';
                 if (mobileExportBtn) mobileExportBtn.classList.remove('hidden');
+                if (mobileAdminChatBtn) mobileAdminChatBtn.classList.remove('hidden');
                 if (mobileModeLabel) mobileModeLabel.innerText = 'Ke User';
                 if (mobileFab) mobileFab.classList.add('hidden');
 
+                const adminUnreadTotal = Array.isArray(adminChatUsers)
+                    ? adminChatUsers.reduce((total, u) => total + Number(u.unread_count || 0), 0)
+                    : 0;
+
                 const adminPages = [
                     { id: 'dashboard', name: 'Dashboard Global', shortName: 'Dashboard', icon: 'pie-chart', action: "showAdminPage('dashboard')", showOnMobile: true },
+                    { id: 'chats', name: 'Chat Pengguna', shortName: 'Chat', icon: 'messages-square', action: "showAdminPage('chats')", showOnMobile: false, badge: adminUnreadTotal },
                     { id: 'categories', name: 'Master Kategori', shortName: 'Kategori', icon: 'tags', action: "showAdminPage('categories')", showOnMobile: true },
                     { id: 'users', name: 'Audit Pengguna', shortName: 'Pengguna', icon: 'users', action: "showAdminPage('users')", showOnMobile: true },
                     { id: 'logs', name: 'Log Sistem', shortName: 'Log', icon: 'shield-alert', action: "showAdminPage('logs')", showOnMobile: true },
@@ -1801,10 +1882,15 @@ endif;
                     const linkClass = isActive ? 'bg-slate-100 text-indigo-600 shadow-sm' : 'text-slate-600 hover:bg-slate-50';
                     const mobActive = isActive || (p.id === 'settings' && activePage === 'guide');
                     const mobClass = mobActive ? 'text-indigo-600 bg-indigo-50' : 'text-slate-500 hover:bg-slate-50';
+                    const badgeVal = Number(p.badge || 0);
+                    const chatBadgeHtml = p.id === 'chats'
+                        ? `<span id="admin-chat-nav-badge" class="${badgeVal > 0 ? 'flex' : 'hidden'} ml-auto min-w-[20px] h-5 px-1.5 rounded-full bg-rose-500 text-white text-[10px] font-black items-center justify-center">${badgeVal > 99 ? '99+' : badgeVal}</span>`
+                        : '';
 
                     dockHtml += `
-                        <button onclick="${p.action}" class="p-3 rounded-xl transition-all ${dockClass}" title="${esc(p.name)}">
+                        <button onclick="${p.action}" class="relative p-3 rounded-xl transition-all ${dockClass}" title="${esc(p.name)}">
                             <i data-lucide="${p.icon}" class="w-5 h-5"></i>
+                            ${p.id === 'chats' && badgeVal > 0 ? `<span class="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[11px] font-black flex items-center justify-center">${badgeVal > 99 ? '99+' : badgeVal}</span>` : ''}
                         </button>
                     `;
 
@@ -1812,6 +1898,7 @@ endif;
                         <button onclick="${p.action}" class="w-full text-left px-4 py-2.5 rounded-xl text-sm font-bold transition-all flex items-center gap-2.5 ${linkClass}">
                             <i data-lucide="${p.icon}" class="w-4 h-4"></i>
                             <span>${esc(p.name)}</span>
+                            ${chatBadgeHtml}
                         </button>
                     `;
 
@@ -1850,6 +1937,9 @@ endif;
 
             if (role === 'admin') {
                 showAdminPage('dashboard');
+                if (SESSION_ROLE === 'admin') {
+                    loadAdminChatConversations().catch(() => {});
+                }
             } else {
                 if (healthData === null) {
                     await loadData('user');
@@ -1884,8 +1974,238 @@ endif;
             if (activePage) activePage.classList.remove('hidden');
 
             if (pid === 'categories') renderAdminMasterCategories();
+            if (pid === 'chats') {
+                loadAdminChatConversations().catch(error => showToast(error.message || 'Daftar chat gagal dimuat.', 'error'));
+            }
             updateAdminData();
             renderSidebars();
+        }
+
+        // --- FITUR CHAT PENGGUNA <-> ADMIN ---
+        async function chatApi(action, options = {}) {
+            const method = options.method || 'GET';
+            const fetchOptions = { method, headers: {} };
+            if (method === 'POST') {
+                fetchOptions.headers['Content-Type'] = 'application/json';
+                fetchOptions.headers['X-CSRF-Token'] = CHAT_CSRF_TOKEN;
+                fetchOptions.body = JSON.stringify(options.body || {});
+            }
+            const query = options.query ? `&${options.query}` : '';
+            const response = await fetch(`api/chat.php?action=${encodeURIComponent(action)}${query}`, fetchOptions);
+            const result = await response.json();
+            if (!response.ok || result.status !== 'success') {
+                throw new Error(result.message || 'Permintaan chat gagal.');
+            }
+            return result.data;
+        }
+
+        function formatChatTimestamp(value) {
+            if (!value) return '';
+            const date = new Date(String(value).replace(' ', 'T'));
+            return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString('id-ID', {
+                day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'
+            });
+        }
+
+        function renderChatMessages(containerId, messages) {
+            const container = document.getElementById(containerId);
+            if (!container) return;
+            container.replaceChildren();
+            if (!messages.length) {
+                const empty = document.createElement('p');
+                empty.className = 'text-sm text-slate-400 text-center mt-20';
+                empty.textContent = 'Belum ada pesan. Mulai percakapan Anda.';
+                container.appendChild(empty);
+                return;
+            }
+
+            messages.forEach(message => {
+                const ownMessage = message.sender_role === SESSION_ROLE;
+                const row = document.createElement('div');
+                row.className = `flex ${ownMessage ? 'justify-end' : 'justify-start'}`;
+                const bubble = document.createElement('div');
+                bubble.className = `max-w-[85%] rounded-2xl px-4 py-2.5 shadow-sm ${ownMessage ? 'bg-blue-600 text-white rounded-br-md' : 'bg-white text-slate-800 border border-slate-100 rounded-bl-md'}`;
+                const body = document.createElement('p');
+                body.className = 'text-sm whitespace-pre-wrap break-words';
+                body.textContent = message.message;
+                const timestamp = document.createElement('p');
+                timestamp.className = `mt-1 text-[10px] ${ownMessage ? 'text-blue-100' : 'text-slate-400'}`;
+                timestamp.textContent = formatChatTimestamp(message.created_at);
+                bubble.append(body, timestamp);
+                row.appendChild(bubble);
+                container.appendChild(row);
+            });
+            container.scrollTop = container.scrollHeight;
+        }
+
+        function setChatBadge(elementId, count) {
+            const badge = document.getElementById(elementId);
+            if (!badge) return;
+            const unread = Number(count) || 0;
+            badge.textContent = unread > 99 ? '99+' : String(unread);
+            badge.classList.toggle('hidden', unread < 1);
+            if (unread > 0) badge.classList.add('flex');
+            else badge.classList.remove('flex');
+        }
+
+        async function refreshUserChat() {
+            const unread = await chatApi('unread');
+            setChatBadge('user-chat-badge', unread.unread_count);
+            if (!userChatOpen) return;
+            const messages = await chatApi('history');
+            renderChatMessages('user-chat-messages', messages);
+            await chatApi('mark_read', { method: 'POST' });
+            setChatBadge('user-chat-badge', 0);
+        }
+
+        async function loadAdminChatConversations() {
+            if (SESSION_ROLE !== 'admin') return;
+            const users = await chatApi('conversations');
+            adminChatUsers = users;
+            const totalUnread = users.reduce((total, user) => total + Number(user.unread_count || 0), 0);
+            setChatBadge('admin-chat-nav-badge', totalUnread);
+            setChatBadge('mobile-admin-chat-badge', totalUnread);
+
+            const list = document.getElementById('admin-chat-conversations');
+            if (!list) return;
+            list.replaceChildren();
+            if (!users.length) {
+                const empty = document.createElement('p');
+                empty.className = 'p-5 text-sm text-slate-400';
+                empty.textContent = 'Belum ada pengguna terdaftar.';
+                list.appendChild(empty);
+                return;
+            }
+
+            users.forEach(user => {
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.className = `w-full text-left p-4 min-h-[44px] hover:bg-slate-50 transition-colors ${Number(user.user_id) === Number(currentAdminChatUserId) ? 'bg-indigo-50' : ''}`;
+                button.addEventListener('click', () => {
+                    openAdminChat(Number(user.user_id)).catch(error => showToast(error.message || 'Percakapan gagal dimuat.', 'error'));
+                });
+                const top = document.createElement('span');
+                top.className = 'flex items-center justify-between gap-2';
+                const name = document.createElement('span');
+                name.className = 'font-bold text-sm text-slate-800 truncate';
+                name.textContent = user.name;
+                top.appendChild(name);
+                if (Number(user.unread_count) > 0) {
+                    const unread = document.createElement('span');
+                    unread.className = 'rounded-full bg-rose-500 text-white text-[10px] font-black px-2 py-0.5';
+                    unread.textContent = String(user.unread_count);
+                    top.appendChild(unread);
+                }
+                const preview = document.createElement('span');
+                preview.className = 'block mt-1 text-xs text-slate-500 truncate';
+                preview.textContent = user.last_message || 'Belum ada pesan';
+                const date = document.createElement('span');
+                date.className = 'block mt-1 text-[10px] text-slate-400';
+                date.textContent = formatChatTimestamp(user.last_message_at);
+                button.append(top, preview, date);
+                list.appendChild(button);
+            });
+        }
+
+        async function openAdminChat(userId) {
+            currentAdminChatUserId = userId;
+            const user = adminChatUsers.find(item => Number(item.user_id) === userId);
+            const heading = document.getElementById('admin-chat-heading');
+            const input = document.getElementById('admin-chat-input');
+            const submit = document.querySelector('.admin-chat-send');
+            if (heading) heading.textContent = user ? `Percakapan dengan ${user.name}` : 'Percakapan pengguna';
+            if (input) input.disabled = false;
+            if (submit) submit.disabled = false;
+            await refreshAdminChat();
+        }
+
+        async function refreshAdminChat() {
+            if (currentAdminChatUserId === null) {
+                await loadAdminChatConversations();
+                return;
+            }
+            const userId = currentAdminChatUserId;
+            const messages = await chatApi('history', {
+                query: new URLSearchParams({ user_id: String(userId) }).toString()
+            });
+            renderChatMessages('admin-chat-messages', messages);
+            await chatApi('mark_read', { method: 'POST', body: { user_id: userId } });
+            await loadAdminChatConversations();
+        }
+
+        async function submitChatMessage(event, role) {
+            event.preventDefault();
+            const input = document.getElementById(role === 'user' ? 'user-chat-input' : 'admin-chat-input');
+            if (!input) return;
+            const message = input.value.trim();
+            if (!message) return;
+            const body = { message };
+            if (role === 'admin') {
+                if (currentAdminChatUserId === null) return;
+                body.user_id = currentAdminChatUserId;
+            }
+            const submit = event.currentTarget.querySelector('button[type="submit"]');
+            if (submit) submit.disabled = true;
+            try {
+                await chatApi('send', { method: 'POST', body });
+                input.value = '';
+                if (role === 'user') await refreshUserChat();
+                else await refreshAdminChat();
+            } catch (error) {
+                showToast(error.message || 'Pesan gagal dikirim.', 'error');
+            } finally {
+                if (submit) submit.disabled = false;
+            }
+        }
+
+        function setupChatForms() {
+            const userForm = document.getElementById('user-chat-form');
+            if (userForm) userForm.addEventListener('submit', event => submitChatMessage(event, 'user'));
+            const adminForm = document.getElementById('admin-chat-form');
+            if (adminForm) adminForm.addEventListener('submit', event => submitChatMessage(event, 'admin'));
+        }
+
+        async function toggleUserChat(open = !userChatOpen) {
+            userChatOpen = open;
+            const panel = document.getElementById('user-chat-panel');
+            if (!panel) return;
+            panel.classList.toggle('hidden', !open);
+            panel.classList.toggle('flex', open);
+            if (open) {
+                try {
+                    await refreshUserChat();
+                } catch (error) {
+                    showToast(error.message || 'Riwayat chat gagal dimuat.', 'error');
+                }
+            }
+        }
+
+        function startChatUpdates() {
+            if (SESSION_ROLE === 'user') {
+                refreshUserChat().catch(error => {
+                    console.error('Gagal memuat notifikasi chat:', error);
+                });
+            }
+            window.setInterval(async () => {
+                if (chatPollInProgress) return;
+                chatPollInProgress = true;
+                try {
+                    if (SESSION_ROLE === 'user') {
+                        await refreshUserChat();
+                    } else if (SESSION_ROLE === 'admin' && currentRole === 'admin') {
+                        const chatPage = document.getElementById('a-page-chats');
+                        if (chatPage && !chatPage.classList.contains('hidden')) {
+                            await refreshAdminChat();
+                        } else {
+                            await loadAdminChatConversations();
+                        }
+                    }
+                } catch (error) {
+                    console.error('Gagal memperbarui chat:', error);
+                } finally {
+                    chatPollInProgress = false;
+                }
+            }, 5000);
         }
 
         function downloadSQLScript() {

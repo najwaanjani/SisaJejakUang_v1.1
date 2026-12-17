@@ -71,6 +71,7 @@ try {
             'tb_transaksi',
             'tb_notifikasi',
             'tb_skor_bulanan',
+            'tb_chat_messages',
             'tb_system_logs',
         ];
 

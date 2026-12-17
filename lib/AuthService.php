@@ -84,6 +84,7 @@ final class AuthService
         }
 
         try {
+            $pdo->prepare("DELETE FROM tb_chat_messages WHERE user_id = ?")->execute([$userId]);
             $pdo->prepare("DELETE FROM tb_notifikasi WHERE user_id = ?")->execute([$userId]);
             $pdo->prepare("DELETE FROM tb_skor_bulanan WHERE user_id = ?")->execute([$userId]);
             $pdo->prepare("
