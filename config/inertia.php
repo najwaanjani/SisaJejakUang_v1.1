@@ -8,7 +8,7 @@ return [
 
     'testing' => [
         // Diaktifkan kembali setelah seluruh halaman Vue 3 selesai pada Tahap 3-4.
-        'ensure_pages_exist' => false,
+        'ensure_pages_exist' => true,
 
         'page_paths' => [
             resource_path('js/Pages'),

@@ -190,7 +190,7 @@ final class DashboardService
         }
 
         $stmtRecent = $pdo->prepare("
-            SELECT t.*, k.nama_kategori
+            SELECT t.*, b.nama_buku, k.nama_kategori
             FROM tb_transaksi t
             JOIN tb_buku_tabungan b ON t.buku_tabungan_id = b.id
             JOIN tb_kategori k ON t.kategori_id = k.id
