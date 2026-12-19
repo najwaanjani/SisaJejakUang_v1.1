@@ -16,12 +16,12 @@ class FoundationSetupTest extends TestCase
         $response->assertSee('SisaJejakUang');
     }
 
-    public function test_inertia_foundation_route_renders_foundation_ready_component(): void
+    public function test_inertia_auth_route_renders_login_register_component(): void
     {
         $response = $this->get('/app');
 
         $response->assertStatus(200);
-        $response->assertSee('FoundationReady');
+        $response->assertSee('LoginRegister');
     }
 
     public function test_laravel_config_timezone_and_database_connection(): void

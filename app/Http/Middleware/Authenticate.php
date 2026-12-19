@@ -14,7 +14,7 @@ class Authenticate extends Middleware
      */
     protected function redirectTo($request)
     {
-        if (! $request->expectsJson()) {
+        if (! $request->expectsJson() && ! $request->is('chat/*', 'transactions/search', 'admin/users/*/summary')) {
             return route('login');
         }
     }

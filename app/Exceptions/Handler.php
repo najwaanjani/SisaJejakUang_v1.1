@@ -47,4 +47,13 @@ class Handler extends ExceptionHandler
             //
         });
     }
+
+    /**
+     * Memastikan endpoint JSON internal selalu merespons JSON pada saat terjadi exception.
+     */
+    protected function shouldReturnJson($request, Throwable $e)
+    {
+        return parent::shouldReturnJson($request, $e)
+            || $request->is('chat/*', 'transactions/search', 'admin/users/*/summary');
+    }
 }
