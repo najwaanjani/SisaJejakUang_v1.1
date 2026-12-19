@@ -41,7 +41,7 @@ const emit = defineEmits(['close']);
                     />
                 </div>
                 <div class="flex items-center justify-between text-xs text-slate-500 font-semibold">
-                    <span>{{ formatDateID(transaction.tanggal_transaksi) }}</span>
+                    <span>{{ formatDateID(transaction.tanggal_transaksi || transaction.tanggal) }}</span>
                     <span class="font-black text-rose-600 text-sm">-{{ formatIDR(transaction.nominal) }}</span>
                 </div>
             </div>

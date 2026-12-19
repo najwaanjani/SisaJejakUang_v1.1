@@ -1,66 +1,48 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# SisaJejakUang v2 — Laravel 9 + Inertia.js (Vue 3)
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+Aplikasi manajemen keuangan pribadi berbasis **Laravel 9**, **Inertia.js**, **Vue 3**, dan **Tailwind CSS** (PHP `8.0.30` + MySQL `db_sisajejakuang`) dengan skor kesehatan finansial v2, kalender pengeluaran harian 7×6 + heatmap, pencatatan transaksi backdate, anggaran bertingkat dengan rollover otomatis, neraca buku besar PDF lokal, serta chat dua arah pengguna ↔ administrator.
 
-## About Laravel
+*(Versi native PHP sebelumnya diarsipkan utuh di folder `sju_native/` dan dikecualikan dari pelacakan Git.)*
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+## Fitur Utama
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+- **Skor Kesehatan Finansial v2:** Agregasi berbobot Ketahanan Saldo (35%), Kepatuhan Anggaran (40%), dan Komposisi Pengeluaran 30 Hari (25%), dilengkapi pelicinan awal bulan, guardrail saldo habis, snapshot bulanan beku (`tb_skor_bulanan`), serta top-3 penyebab turun & rekomendasi.
+- **Buku Tabungan & Anggaran Bertingkat:** Multi-buku tabungan dengan proyeksi saldo real-time saat mengubah saldo awal, serta anggaran bertingkat dengan fallback otomatis **Tersier** (`tingkat_id = null`) dan rollover bulanan (`tb_periode_anggaran`).
+- **Kalender Pengeluaran Harian & Transaksi Backdate:** Grid 7×6 heatmap intensitas 0–4, pencarian lintas bulan debounce 250ms, bottom sheet harian mobile, transaksi backdate (`>= DATE(buku.created_at)` dan `<= today`), serta unggahan struk privat (`storage/app/private/receipts`).
+- **Neraca Buku Besar & Ekspor PDF:** Rekap saldo awal, kredit pengeluaran, dan saldo akhir per rentang tanggal dengan pencetakan PDF client-side (`html2pdf.js`).
+- **Mode Administrator & Dual-Mode:** Dashboard ekosistem + grafik SVG 7 hari, audit pengguna + modal ringkasan, promosi peran `Admin` (khusus `Super Admin`), manajemen kategori master, log sistem terpaginasi, ekspor SQL 11 tabel, serta chat inbox live polling 5 detik.
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+## Prasyarat Lingkungan
 
-## Learning Laravel
+- **PHP:** `8.0.30` (`C:\xampp\php\php.exe`)
+- **Database:** MySQL / MariaDB (`127.0.0.1:3307`, schema `db_sisajejakuang` dan database uji `sisajejakuang_test`)
+- **Node.js & NPM:** Node `v24.x` / NPM (`npm.cmd`)
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
+## Menjalankan Proyek
 
-You may also try the [Laravel Bootcamp](https://bootcamp.laravel.com), where you will be guided through building a modern Laravel application from scratch.
+1. Salin dan sesuaikan `.env` (`DB_HOST=127.0.0.1`, `DB_PORT=3307`, `DB_DATABASE=db_sisajejakuang`, `FITUR_SKOR_BULANAN_MULAI=2026-12`).
+2. Pasang dependensi dan jalankan migrasi database idempoten:
+   ```powershell
+   C:\xampp\php\php.exe C:\ProgramData\ComposerSetup\bin\composer.phar install
+   C:\xampp\php\php.exe artisan migrate
+   ```
+3. Build aset frontend Vue 3 + Vite:
+   ```powershell
+   npm.cmd install
+   npm.cmd run build
+   ```
+4. Jalankan server lokal (PHP 8.0.30):
+   ```powershell
+   C:\xampp\php\php.exe -S 127.0.0.1:8000 -t public
+   ```
 
-If you don't feel like reading, [Laracasts](https://laracasts.com) can help. Laracasts contains over 2000 video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+## Pengujian (`artisan test` & Coverage)
 
-## Laravel Sponsors
+Pastikan database uji terpisah `sisajejakuang_test` sudah terpasang sesuai `phpunit.xml`:
 
-We would like to extend our thanks to the following sponsors for funding Laravel development. If you are interested in becoming a sponsor, please visit the Laravel [Patreon page](https://patreon.com/taylorotwell).
+```powershell
+C:\xampp\php\php.exe artisan test
+C:\xampp\php\phpdbg.exe -qrr vendor\bin\phpunit -c phpunit.xml --coverage-text
+```
 
-### Premium Partners
-
-- **[Vehikl](https://vehikl.com/)**
-- **[Tighten Co.](https://tighten.co)**
-- **[Kirschbaum Development Group](https://kirschbaumdevelopment.com)**
-- **[64 Robots](https://64robots.com)**
-- **[Cubet Techno Labs](https://cubettech.com)**
-- **[Cyber-Duck](https://cyber-duck.co.uk)**
-- **[Many](https://www.many.co.uk)**
-- **[Webdock, Fast VPS Hosting](https://www.webdock.io/en)**
-- **[DevSquad](https://devsquad.com)**
-- **[Curotec](https://www.curotec.com/services/technologies/laravel/)**
-- **[OP.GG](https://op.gg)**
-- **[WebReinvent](https://webreinvent.com/?utm_source=laravel&utm_medium=github&utm_campaign=patreon-sponsors)**
-- **[Lendio](https://lendio.com)**
-
-## Contributing
-
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
-
-## Code of Conduct
-
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
-
-## Security Vulnerabilities
-
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
-
-## License
-
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+Lihat detail arsitektur kode di [docs/SOURCE_CODE.md](docs/SOURCE_CODE.md) dan laporan pengujian di [docs/hasil-pengujian.md](docs/hasil-pengujian.md).

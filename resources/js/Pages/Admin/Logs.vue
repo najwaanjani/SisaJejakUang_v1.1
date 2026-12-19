@@ -12,6 +12,13 @@ defineProps({
         required: true,
     },
 });
+
+function formatPageLabel(label) {
+    const raw = String(label || '');
+    if (raw.includes('Previous')) return '« Sebelumnya';
+    if (raw.includes('Next')) return 'Berikutnya »';
+    return raw;
+}
 </script>
 
 <template>
@@ -81,13 +88,15 @@ defineProps({
                                 : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'"
                             class="px-3 py-1.5 rounded-xl border font-bold"
                             preserve-scroll
-                            v-html="link.label"
-                        />
+                        >
+                            {{ formatPageLabel(link.label) }}
+                        </Link>
                         <span
                             v-else
                             class="px-3 py-1.5 rounded-xl border border-slate-100 text-slate-300 font-bold"
-                            v-html="link.label"
-                        />
+                        >
+                            {{ formatPageLabel(link.label) }}
+                        </span>
                     </template>
                 </div>
             </div>
