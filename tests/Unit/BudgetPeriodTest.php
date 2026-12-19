@@ -2,6 +2,8 @@
 declare(strict_types=1);
 
 use PHPUnit\Framework\TestCase;
+use App\Domain\BudgetPeriod;
+
 
 final class BudgetPeriodTest extends TestCase
 {

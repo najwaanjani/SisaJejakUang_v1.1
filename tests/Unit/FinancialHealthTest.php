@@ -2,6 +2,10 @@
 declare(strict_types=1);
 
 use PHPUnit\Framework\TestCase;
+use App\Domain\FinancialHealth;
+use App\Domain\Recommendations;
+use App\Domain\ScoringConfig;
+
 
 final class FinancialHealthTest extends TestCase
 {

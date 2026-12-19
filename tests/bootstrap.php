@@ -1,16 +1,17 @@
 <?php
 declare(strict_types=1);
 
+require __DIR__ . '/../vendor/autoload.php';
+
 date_default_timezone_set('Asia/Jakarta');
 
-$autoload = __DIR__ . '/../lib/autoload.php';
-if (file_exists($autoload)) {
-    require_once $autoload;
+if (!defined('FITUR_SKOR_BULANAN_MULAI')) {
+    define('FITUR_SKOR_BULANAN_MULAI', '2026-12');
 }
 
 /**
  * Koneksi PDO khusus basis data uji (sisajejakuang_test).
- * Tidak pernah menyentuh basis data produksi/dev db_sisajejakuang.
+ * Tidak pernah menyentuh basis data aktif db_sisajejakuang.
  */
 function test_pdo(): PDO
 {
