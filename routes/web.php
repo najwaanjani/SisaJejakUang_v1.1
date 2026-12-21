@@ -9,9 +9,11 @@ use App\Http\Controllers\Admin\UserAuditController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\ChatController;
 use App\Http\Controllers\User\AccountController;
+use App\Http\Controllers\User\BookShareController;
 use App\Http\Controllers\User\BudgetController;
 use App\Http\Controllers\User\CustomCategoryController;
 use App\Http\Controllers\User\DashboardController as UserDashboardController;
+use App\Http\Controllers\User\IncomeController;
 use App\Http\Controllers\User\NotificationController;
 use App\Http\Controllers\User\SettingsController;
 use App\Http\Controllers\User\TierController;
@@ -41,6 +43,22 @@ Route::middleware('auth')->group(function () {
     Route::put('/accounts/{buku}', [AccountController::class, 'update'])->whereNumber('buku')->name('accounts.update');
     Route::delete('/accounts/{buku}', [AccountController::class, 'destroy'])->whereNumber('buku')->name('accounts.destroy');
 
+    Route::post('/incomes/batch', [IncomeController::class, 'batchStore'])->name('incomes.batch_store');
+
+    Route::post('/accounts/{buku}/share/invite', [BookShareController::class, 'invite'])
+        ->whereNumber('buku')
+        ->name('accounts.share.invite');
+    Route::delete('/accounts/{buku}/share/members/{memberUserId}', [BookShareController::class, 'removeMember'])
+        ->whereNumber(['buku', 'memberUserId'])
+        ->name('accounts.share.members.remove');
+    Route::delete('/accounts/{buku}/share/invitations/{invitationId}', [BookShareController::class, 'revokeInvitation'])
+        ->whereNumber(['buku', 'invitationId'])
+        ->name('accounts.share.invitations.revoke');
+
+    Route::get('/invitations/{token}', [BookShareController::class, 'showInvitation'])->name('invitations.show');
+    Route::post('/invitations/{token}/accept', [BookShareController::class, 'accept'])->name('invitations.accept');
+    Route::post('/invitations/{token}/decline', [BookShareController::class, 'decline'])->name('invitations.decline');
+
     Route::post('/budgets', [BudgetController::class, 'store'])->name('budgets.store');
     Route::put('/budgets/{anggaran}', [BudgetController::class, 'update'])->whereNumber('anggaran')->name('budgets.update');
     Route::delete('/budgets/{anggaran}', [BudgetController::class, 'destroy'])->whereNumber('anggaran')->name('budgets.destroy');
@@ -55,6 +73,9 @@ Route::middleware('auth')->group(function () {
     Route::delete('/transactions/{transaksi}', [TransactionController::class, 'destroy'])->whereNumber('transaksi')->name('transactions.destroy');
     Route::get('/transactions/search', [TransactionController::class, 'search'])->name('transactions.search');
     Route::get('/transactions/score-recap', [TransactionController::class, 'scoreRecap'])->name('transactions.score_recap');
+    Route::get('/transactions/ledger-preview', [TransactionController::class, 'ledgerPreview'])->name('transactions.ledger_preview');
+    Route::get('/transactions/export-excel', [TransactionController::class, 'exportExcel'])->name('transactions.export_excel');
+    Route::get('/transactions/export-csv', [TransactionController::class, 'exportCsv'])->name('transactions.export_csv');
     Route::get('/transactions/{transaksi}/receipt', [TransactionController::class, 'receipt'])->whereNumber('transaksi')->name('transactions.receipt');
 
     Route::post('/categories', [CustomCategoryController::class, 'store'])->name('categories.store');

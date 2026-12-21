@@ -6,8 +6,11 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\User\SaveTransactionRequest;
 use App\Models\Kategori;
 use App\Models\Transaksi;
+use App\Services\BookAccessService;
 use App\Services\BudgetPeriodService;
 use App\Services\DailyExpenseService;
+use App\Services\ExcelExportService;
+use App\Services\PemasukanService;
 use App\Services\SkorBulananService;
 use App\Services\TingkatService;
 use App\Services\TransaksiService;
@@ -29,6 +32,7 @@ class TransactionController extends Controller
         $pdo = $this->pdo();
 
         TingkatService::ensureDefaults($pdo, $uid);
+        PemasukanService::ensureScheduledIncomes($pdo, $uid);
         BudgetPeriodService::ensureForUser($pdo, $uid);
 
         $month = $request->query('month');
@@ -53,6 +57,13 @@ class TransactionController extends Controller
                 is_string($endDate) ? $endDate : null,
                 $bukuId
             ),
+            'incomes' => PemasukanService::list(
+                $pdo,
+                $uid,
+                is_string($startDate) ? $startDate : null,
+                is_string($endDate) ? $endDate : null,
+                $bukuId
+            ),
             'filters' => [
                 'month' => is_string($month) ? $month : null,
                 'start_date' => is_string($startDate) ? $startDate : null,
@@ -65,6 +76,11 @@ class TransactionController extends Controller
     public function store(SaveTransactionRequest $request): RedirectResponse
     {
         $uid = (int) $request->user()->id;
+        $bukuId = (int) $request->validated('buku_tabungan_id');
+        if (BookAccessService::roleForUser($this->pdo(), $bukuId, $uid) === 'viewer') {
+            abort(403, 'Akses Viewer hanya diperbolehkan melihat transaksi.');
+        }
+
         $actor = $this->actor($request);
         $payload = $this->prepareTransactionPayload($request);
 
@@ -82,6 +98,14 @@ class TransactionController extends Controller
     public function update(SaveTransactionRequest $request, Transaksi $transaksi): RedirectResponse
     {
         $uid = (int) $request->user()->id;
+        $pdo = $this->pdo();
+        if (
+            BookAccessService::roleForUser($pdo, (int) $transaksi->buku_tabungan_id, $uid) === 'viewer' ||
+            BookAccessService::roleForUser($pdo, (int) $request->validated('buku_tabungan_id'), $uid) === 'viewer'
+        ) {
+            abort(403, 'Akses Viewer hanya diperbolehkan melihat transaksi.');
+        }
+
         $actor = $this->actor($request);
         $oldBukti = $transaksi->bukti_pengeluaran ? trim((string) $transaksi->bukti_pengeluaran) : null;
         $payload = $this->prepareTransactionPayload($request);
@@ -105,6 +129,10 @@ class TransactionController extends Controller
     public function destroy(Request $request, Transaksi $transaksi): RedirectResponse
     {
         $uid = (int) $request->user()->id;
+        if (BookAccessService::roleForUser($this->pdo(), (int) $transaksi->buku_tabungan_id, $uid) === 'viewer') {
+            abort(403, 'Akses Viewer hanya diperbolehkan melihat transaksi.');
+        }
+
         $actor = $this->actor($request);
         $oldBukti = $transaksi->bukti_pengeluaran ? trim((string) $transaksi->bukti_pengeluaran) : null;
 
@@ -145,9 +173,11 @@ class TransactionController extends Controller
 
     public function receipt(Request $request, Transaksi $transaksi): SymfonyResponse
     {
-        $transaksi->loadMissing('bukuTabungan');
-        $ownerId = $transaksi->bukuTabungan?->user_id;
-        abort_if((int) $ownerId !== (int) $request->user()->id, 403, 'Akses bukti struk ditolak.');
+        abort_if(
+            !BookAccessService::canView($this->pdo(), (int) $transaksi->buku_tabungan_id, (int) $request->user()->id),
+            403,
+            'Akses bukti struk ditolak.'
+        );
 
         $val = trim((string) ($transaksi->bukti_pengeluaran ?? ''));
         if ($val === '') {
@@ -168,6 +198,78 @@ class TransactionController extends Controller
         }
 
         return response()->file($resolved);
+    }
+
+    /**
+     * Mengembalikan data pratinjau laporan terpecah per buku tabungan (pemasukan + pengeluaran + rekap).
+     */
+    public function ledgerPreview(Request $request): JsonResponse
+    {
+        [$start, $end, $bukuId] = $this->resolveExportFilters($request);
+        $data = ExcelExportService::buildReportData($this->pdo(), (int) $request->user()->id, $start, $end, $bukuId);
+
+        return response()->json([
+            'status' => 'success',
+            'data' => $data,
+        ]);
+    }
+
+    /**
+     * Mengunduh laporan detail Excel (.xlsx) terpecah per sheet buku tabungan via OpenSpout.
+     */
+    public function exportExcel(Request $request): BinaryFileResponse
+    {
+        [$start, $end, $bukuId] = $this->resolveExportFilters($request);
+        $user = $request->user();
+        $path = ExcelExportService::generateXlsxFile(
+            $this->pdo(),
+            (int) $user->id,
+            $start,
+            $end,
+            $bukuId,
+            (string) $user->name
+        );
+
+        $filename = "SisaJejakUang_Laporan_{$start}_sd_{$end}.xlsx";
+        return response()->download($path, $filename, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ])->deleteFileAfterSend(true);
+    }
+
+    /**
+     * Mengunduh laporan detail CSV (UTF-8 BOM) terpecah per tabel buku tabungan.
+     */
+    public function exportCsv(Request $request): SymfonyResponse
+    {
+        [$start, $end, $bukuId] = $this->resolveExportFilters($request);
+        $csv = ExcelExportService::generateCsvContent(
+            $this->pdo(),
+            (int) $request->user()->id,
+            $start,
+            $end,
+            $bukuId
+        );
+
+        $filename = "SisaJejakUang_Laporan_{$start}_sd_{$end}.csv";
+        return response($csv, 200, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+            'Content-Disposition' => "attachment; filename=\"{$filename}\"",
+        ]);
+    }
+
+    /**
+     * @return array{0: string, 1: string, 2: int|null}
+     */
+    private function resolveExportFilters(Request $request): array
+    {
+        $tz = new \DateTimeZone('Asia/Jakarta');
+        $today = new \DateTimeImmutable('today', $tz);
+        $start = trim((string) $request->query('start_date', $today->format('Y-m-01')));
+        $end = trim((string) $request->query('end_date', $today->format('Y-m-d')));
+        $rawBuku = $request->query('buku_tabungan_id');
+        $bukuId = ($rawBuku !== null && $rawBuku !== '') ? (int) $rawBuku : null;
+
+        return [$start, $end, $bukuId];
     }
 
     /**

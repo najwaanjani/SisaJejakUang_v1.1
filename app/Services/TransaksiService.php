@@ -102,21 +102,22 @@ final class TransaksiService
         ?int $anggaranId,
         string $tanggal
     ): void {
-        $stmtCat = $pdo->prepare("SELECT id FROM tb_kategori WHERE id = ? AND (user_id IS NULL OR user_id = ?)");
-        $stmtCat->execute([$kategoriId, $userId]);
+        $stmtCat = $pdo->prepare("SELECT id FROM tb_kategori WHERE id = ? AND (user_id IS NULL OR user_id = ? OR user_id = (SELECT user_id FROM tb_buku_tabungan WHERE id = ?))");
+        $stmtCat->execute([$kategoriId, $userId, $bukuTabunganId]);
         if (!$stmtCat->fetch()) {
             throw new InvalidArgumentException('Kategori tidak valid atau bukan milik Anda.');
         }
 
         if ($anggaranId !== null) {
+            $bookCond = BookAccessService::accessSqlCondition('b');
             $stmtAng = $pdo->prepare("
                 SELECT a.id, a.created_at,
                        (SELECT MIN(p.periode) FROM tb_periode_anggaran p WHERE p.anggaran_id = a.id) AS periode_pertama
                 FROM tb_anggaran a
                 JOIN tb_buku_tabungan b ON a.buku_tabungan_id = b.id
-                WHERE a.id = ? AND a.buku_tabungan_id = ? AND b.user_id = ?
+                WHERE a.id = ? AND a.buku_tabungan_id = ? AND ({$bookCond})
             ");
-            $stmtAng->execute([$anggaranId, $bukuTabunganId, $userId]);
+            $stmtAng->execute([$anggaranId, $bukuTabunganId, $userId, $userId]);
             $ang = $stmtAng->fetch();
             if (!$ang) {
                 throw new InvalidArgumentException('Anggaran tidak ditemukan pada buku tabungan yang dipilih.');
@@ -140,7 +141,7 @@ final class TransaksiService
      * @param string $bookCreatedAt Timestamp pembuatan buku tabungan
      * @return void
      */
-    private static function validateBookMonth(string $tanggal, string $bookCreatedAt): void
+    public static function validateBookMonth(string $tanggal, string $bookCreatedAt): void
     {
         $trxPeriode = substr($tanggal, 0, 7);
         $bookPeriode = substr($bookCreatedAt, 0, 7);
@@ -166,15 +167,17 @@ final class TransaksiService
         ?string $endDate = null,
         ?int $bukuTabunganId = null
     ): array {
+        $bookCond = BookAccessService::accessSqlCondition('b');
         $query = "
-            SELECT t.*, b.nama_buku, a.nama_anggaran, k.nama_kategori
+            SELECT t.*, b.nama_buku, a.nama_anggaran, k.nama_kategori, u.name AS creator_name
             FROM tb_transaksi t
             JOIN tb_buku_tabungan b ON t.buku_tabungan_id = b.id
+            LEFT JOIN tb_user u ON t.user_id = u.id
             LEFT JOIN tb_anggaran a ON t.anggaran_id = a.id
             JOIN tb_kategori k ON t.kategori_id = k.id
-            WHERE b.user_id = ?
+            WHERE ({$bookCond})
         ";
-        $params = [$userId];
+        $params = [$userId, $userId];
 
         if ($startDate && $endDate) {
             $query .= " AND t.tanggal_transaksi >= ? AND t.tanggal_transaksi <= ?";
@@ -227,6 +230,14 @@ final class TransaksiService
             $prioritas = 'Kebutuhan';
         }
 
+        $role = BookAccessService::roleForUser($pdo, $bukuTabunganId, $userId);
+        if ($role === null) {
+            throw new RuntimeException('Buku tabungan tidak ditemukan.');
+        }
+        if ($role === 'viewer') {
+            throw new InvalidArgumentException('Anda hanya memiliki akses Lihat Saja (Viewer) pada buku tabungan ini.');
+        }
+
         $tanggal = self::validateDate($tanggalRaw, $today);
         self::validateReferences($pdo, $userId, $bukuTabunganId, $kategoriId, $anggaranId, $tanggal);
         $buktiPath = self::saveReceipt($input['bukti_pengeluaran'] ?? null);
@@ -240,8 +251,8 @@ final class TransaksiService
         }
 
         try {
-            $stmtBook = $pdo->prepare("SELECT nama_buku, saldo_saat_ini, created_at FROM tb_buku_tabungan WHERE id = ? AND user_id = ? FOR UPDATE");
-            $stmtBook->execute([$bukuTabunganId, $userId]);
+            $stmtBook = $pdo->prepare("SELECT nama_buku, saldo_saat_ini, created_at FROM tb_buku_tabungan WHERE id = ? FOR UPDATE");
+            $stmtBook->execute([$bukuTabunganId]);
             $book = $stmtBook->fetch();
             if (!$book) {
                 throw new RuntimeException('Buku tabungan tidak ditemukan.');
@@ -369,23 +380,40 @@ final class TransaksiService
                 SELECT t.*, b.saldo_saat_ini AS old_book_saldo
                 FROM tb_transaksi t
                 JOIN tb_buku_tabungan b ON t.buku_tabungan_id = b.id
-                WHERE t.id = ? AND b.user_id = ?
+                WHERE t.id = ?
                 FOR UPDATE
             ");
-            $stmtOld->execute([$id, $userId]);
+            $stmtOld->execute([$id]);
             $oldTrx = $stmtOld->fetch();
             if (!$oldTrx) {
                 throw new RuntimeException('Transaksi tidak ditemukan atau bukan milik Anda.');
             }
 
             $oldBukuId = (int) $oldTrx['buku_tabungan_id'];
+            $oldRole = BookAccessService::roleForUser($pdo, $oldBukuId, $userId);
+            if ($oldRole === null) {
+                throw new RuntimeException('Transaksi tidak ditemukan atau bukan milik Anda.');
+            }
+            if ($oldRole === 'viewer') {
+                throw new InvalidArgumentException('Anda hanya memiliki akses Lihat Saja (Viewer) pada buku tabungan ini.');
+            }
+            if ($oldBukuId !== $bukuTabunganId) {
+                $targetRole = BookAccessService::roleForUser($pdo, $bukuTabunganId, $userId);
+                if ($targetRole === null) {
+                    throw new RuntimeException('Buku tabungan tidak ditemukan.');
+                }
+                if ($targetRole === 'viewer') {
+                    throw new InvalidArgumentException('Anda hanya memiliki akses Lihat Saja (Viewer) pada buku tabungan tujuan.');
+                }
+            }
+
             $oldNominal = (float) $oldTrx['nominal'];
             $oldAnggaranId = $oldTrx['anggaran_id'] !== null ? (int) $oldTrx['anggaran_id'] : null;
             $finalBuktiPath = $buktiProvided ? $buktiPath : $oldTrx['bukti_pengeluaran'];
 
             if ($oldBukuId === $bukuTabunganId) {
-                $stmtBook = $pdo->prepare("SELECT saldo_saat_ini, created_at FROM tb_buku_tabungan WHERE id = ? AND user_id = ? FOR UPDATE");
-                $stmtBook->execute([$bukuTabunganId, $userId]);
+                $stmtBook = $pdo->prepare("SELECT saldo_saat_ini, created_at FROM tb_buku_tabungan WHERE id = ? FOR UPDATE");
+                $stmtBook->execute([$bukuTabunganId]);
                 $bookRow = $stmtBook->fetch();
                 if (!$bookRow) {
                     throw new RuntimeException('Buku tabungan tidak ditemukan.');
@@ -398,8 +426,8 @@ final class TransaksiService
             } else {
                 $idsToLock = [$oldBukuId, $bukuTabunganId];
                 sort($idsToLock);
-                $stmtLock = $pdo->prepare("SELECT id, saldo_saat_ini, created_at FROM tb_buku_tabungan WHERE id IN (?, ?) AND user_id = ? FOR UPDATE");
-                $stmtLock->execute([$idsToLock[0], $idsToLock[1], $userId]);
+                $stmtLock = $pdo->prepare("SELECT id, saldo_saat_ini, created_at FROM tb_buku_tabungan WHERE id IN (?, ?) FOR UPDATE");
+                $stmtLock->execute([$idsToLock[0], $idsToLock[1]]);
                 $lockedBooks = [];
                 foreach ($stmtLock->fetchAll() as $lb) {
                     $lockedBooks[(int) $lb['id']] = $lb;
@@ -522,13 +550,21 @@ final class TransaksiService
                 SELECT t.id, t.buku_tabungan_id, t.nominal, t.keterangan
                 FROM tb_transaksi t
                 JOIN tb_buku_tabungan b ON t.buku_tabungan_id = b.id
-                WHERE t.id = ? AND b.user_id = ?
+                WHERE t.id = ?
                 FOR UPDATE
             ");
-            $stmt->execute([$id, $userId]);
+            $stmt->execute([$id]);
             $trx = $stmt->fetch();
             if (!$trx) {
                 throw new RuntimeException('Transaksi tidak ditemukan atau bukan milik Anda.');
+            }
+
+            $role = BookAccessService::roleForUser($pdo, (int) $trx['buku_tabungan_id'], $userId);
+            if ($role === null) {
+                throw new RuntimeException('Transaksi tidak ditemukan atau bukan milik Anda.');
+            }
+            if ($role === 'viewer') {
+                throw new InvalidArgumentException('Anda hanya memiliki akses Lihat Saja (Viewer) pada buku tabungan ini.');
             }
 
             $nominal = (float) $trx['nominal'];

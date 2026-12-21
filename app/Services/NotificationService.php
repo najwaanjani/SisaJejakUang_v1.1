@@ -37,7 +37,7 @@ final class NotificationService
         $daysInMonth = (int) $today->format('t');
 
         $stmt = $pdo->prepare("
-            SELECT a.id, a.nama_anggaran, a.batas_limit,
+            SELECT a.id, a.buku_tabungan_id, a.nama_anggaran, a.batas_limit,
                    p.limit_efektif,
                    COALESCE((
                        SELECT SUM(t.nominal)
@@ -49,9 +49,9 @@ final class NotificationService
             FROM tb_anggaran a
             JOIN tb_buku_tabungan b ON a.buku_tabungan_id = b.id
             LEFT JOIN tb_periode_anggaran p ON p.anggaran_id = a.id AND p.periode = ?
-            WHERE a.id = ? AND b.user_id = ?
+            WHERE a.id = ? AND (b.user_id = ? OR EXISTS (SELECT 1 FROM tb_buku_tabungan_members btm WHERE btm.buku_tabungan_id = b.id AND btm.user_id = ?))
         ");
-        $stmt->execute([$monthStart, $nextMonthStart, $periode, $anggaranId, $userId]);
+        $stmt->execute([$monthStart, $nextMonthStart, $periode, $anggaranId, $userId, $userId]);
         $row = $stmt->fetch();
         if (!$row) {
             return [];
@@ -97,53 +97,64 @@ final class NotificationService
             return [];
         }
 
+        $targetUsers = BookAccessService::bookUserIds($pdo, (int) $row['buku_tabungan_id']);
+        if ($targetUsers === []) {
+            $targetUsers = [$userId];
+        }
+
         $stmtIns = $pdo->prepare("
             INSERT IGNORE INTO tb_notifikasi (user_id, anggaran_id, jenis, periode, judul, pesan)
             VALUES (?, ?, ?, ?, ?, ?)
         ");
-        $stmtIns->execute([
-            $userId,
-            $anggaranId,
-            $jenis,
-            $periode,
-            mb_substr($judul, 0, 120),
-            mb_substr($pesan, 0, 500),
-        ]);
+        $judulShort = mb_substr($judul, 0, 120);
+        $pesanShort = mb_substr($pesan, 0, 500);
 
-        if ($stmtIns->rowCount() !== 1) {
-            return [];
+        $inserted = [];
+        foreach ($targetUsers as $uid) {
+            $stmtIns->execute([
+                $uid,
+                $anggaranId,
+                $jenis,
+                $periode,
+                $judulShort,
+                $pesanShort,
+            ]);
+
+            if ($stmtIns->rowCount() === 1) {
+                $inserted[] = [
+                    'id' => (int) $pdo->lastInsertId(),
+                    'user_id' => $uid,
+                    'anggaran_id' => $anggaranId,
+                    'jenis' => $jenis,
+                    'periode' => $periode,
+                    'judul' => $judulShort,
+                    'pesan' => $pesanShort,
+                    'is_read' => 0,
+                ];
+            }
         }
 
-        $newId = (int) $pdo->lastInsertId();
-        return [[
-            'id' => $newId,
-            'user_id' => $userId,
-            'anggaran_id' => $anggaranId,
-            'jenis' => $jenis,
-            'periode' => $periode,
-            'judul' => mb_substr($judul, 0, 120),
-            'pesan' => mb_substr($pesan, 0, 500),
-            'is_read' => 0,
-        ]];
+        return $inserted;
     }
 
     /**
-     * Mengevaluasi seluruh anggaran milik user untuk bulan berjalan.
+     * Mengevaluasi seluruh anggaran milik user dan buku bersama di bulan berjalan.
      *
      * @param PDO                    $pdo    Koneksi PDO
      * @param int                    $userId ID pengguna
      * @param DateTimeImmutable|null $today  Tanggal acuan
-     * @return array<int,array<string,mixed>> Daftar seluruh notifikasi baru yang tercipta
+     * @return array<int,array<string,mixed>> Daftar notifikasi baru yang tercipta
      */
     public static function evaluateAll(PDO $pdo, int $userId, ?DateTimeImmutable $today = null): array
     {
+        $cond = BookAccessService::accessSqlCondition('b');
         $stmt = $pdo->prepare("
             SELECT a.id
             FROM tb_anggaran a
             JOIN tb_buku_tabungan b ON a.buku_tabungan_id = b.id
-            WHERE b.user_id = ?
+            WHERE {$cond}
         ");
-        $stmt->execute([$userId]);
+        $stmt->execute([$userId, $userId]);
         $created = [];
         foreach ($stmt->fetchAll() as $row) {
             foreach (self::evaluateBudget($pdo, $userId, (int) $row['id'], $today) as $n) {

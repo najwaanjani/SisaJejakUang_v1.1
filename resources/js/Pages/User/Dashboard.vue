@@ -420,6 +420,7 @@ function indicatorStrength(val) {
                                 <p class="text-xs text-slate-400 font-semibold">
                                     {{ t.nama_buku || 'Buku Tabungan' }} ·
                                     <span class="text-indigo-500 font-bold">{{ formatDateID(t.tanggal_transaksi) }}</span>
+                                    <template v-if="t.creator_name"> · Oleh {{ t.creator_name }}</template>
                                 </p>
                             </td>
                             <td class="px-6 py-4 text-right whitespace-nowrap">

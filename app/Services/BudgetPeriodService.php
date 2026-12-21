@@ -41,9 +41,9 @@ final class BudgetPeriodService
             SELECT a.id, a.batas_limit, a.created_at
             FROM tb_anggaran a
             JOIN tb_buku_tabungan b ON a.buku_tabungan_id = b.id
-            WHERE b.user_id = ?
+            WHERE (b.user_id = ? OR EXISTS (SELECT 1 FROM tb_buku_tabungan_members btm WHERE btm.buku_tabungan_id = b.id AND btm.user_id = ?))
         ");
-        $stmtBudgets->execute([$userId]);
+        $stmtBudgets->execute([$userId, $userId]);
         $budgets = $stmtBudgets->fetchAll();
 
         if ($budgets !== []) {

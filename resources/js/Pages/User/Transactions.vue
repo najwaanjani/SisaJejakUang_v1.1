@@ -31,6 +31,10 @@ const props = defineProps({
         type: Array,
         default: () => [],
     },
+    incomes: {
+        type: Array,
+        default: () => [],
+    },
     filters: {
         type: Object,
         default: () => ({}),
@@ -90,7 +94,7 @@ onMounted(() => {
             <div>
                 <h1 class="text-2xl sm:text-3xl font-black text-slate-800 tracking-tight">Transaksi & Kalender</h1>
                 <p class="text-xs sm:text-sm text-slate-500 font-medium mt-1">
-                    Kalender pengeluaran harian interaktif, pencatatan backdate, kategori kustom, dan neraca buku besar PDF.
+                    Kalender pengeluaran harian interaktif, pencatatan backdate, kategori kustom, dan neraca buku besar Excel & CSV.
                 </p>
             </div>
 
@@ -110,6 +114,7 @@ onMounted(() => {
             <GeneralLedgerCard
                 :accounts="accounts"
                 :transactions="transactions"
+                :incomes="incomes"
                 @view-receipt="(t) => (receiptTrx = t)"
             />
         </div>
@@ -125,6 +130,7 @@ onMounted(() => {
         <CalendarDayModal
             :day="activeDay"
             :calendar="calendar"
+            :accounts="accounts"
             @close="activeDay = null"
             @add-for-day="(d) => openCreateModal(d)"
             @edit-trx="(t) => openEditModal(t)"

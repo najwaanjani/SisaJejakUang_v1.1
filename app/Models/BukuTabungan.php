@@ -36,4 +36,19 @@ class BukuTabungan extends Model
     {
         return $this->hasMany(Transaksi::class, 'buku_tabungan_id');
     }
+
+    public function pemasukan(): HasMany
+    {
+        return $this->hasMany(Pemasukan::class, 'buku_tabungan_id');
+    }
+
+    public function members(): HasMany
+    {
+        return $this->hasMany(BukuTabunganMember::class, 'buku_tabungan_id');
+    }
+
+    public function invitations(): HasMany
+    {
+        return $this->hasMany(BukuTabunganInvitation::class, 'buku_tabungan_id');
+    }
 }

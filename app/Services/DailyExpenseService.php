@@ -53,9 +53,11 @@ final class DailyExpenseService
         $cfg = ScoringConfig::defaults();
         $fallbackName = (string) ($cfg['tingkat_fallback'] ?? 'Tersier');
 
+        $bookCond = BookAccessService::accessSqlCondition('b');
         $stmt = $pdo->prepare("
             SELECT t.id, t.tanggal_transaksi AS tanggal, t.keterangan, t.nominal,
                    t.prioritas, t.buku_tabungan_id, t.anggaran_id, t.kategori_id,
+                   u.name AS creator_name,
                    k.nama_kategori AS kategori,
                    COALESCE(a.nama_anggaran, 'Bebas') AS anggaran,
                    CASE WHEN a.id IS NULL THEN ? ELSE COALESCE(ta.nama_tingkat, ?) END AS tingkat,
@@ -63,15 +65,16 @@ final class DailyExpenseService
                    CASE WHEN t.bukti_pengeluaran IS NOT NULL AND t.bukti_pengeluaran <> '' THEN 1 ELSE 0 END AS ada_struk
             FROM tb_transaksi t
             JOIN tb_buku_tabungan b ON t.buku_tabungan_id = b.id
+            LEFT JOIN tb_user u ON t.user_id = u.id
             JOIN tb_kategori k ON t.kategori_id = k.id
             LEFT JOIN tb_anggaran a ON t.anggaran_id = a.id
             LEFT JOIN tb_tingkat_anggaran ta ON a.tingkat_id = ta.id
-            WHERE b.user_id = ?
+            WHERE ({$bookCond})
               AND t.tanggal_transaksi >= ?
               AND t.tanggal_transaksi < ?
             ORDER BY t.tanggal_transaksi ASC, t.id DESC
         ");
-        $stmt->execute([$fallbackName, $fallbackName, $userId, $monthStart, $nextMonthStart]);
+        $stmt->execute([$fallbackName, $fallbackName, $userId, $userId, $monthStart, $nextMonthStart]);
         $rows = $stmt->fetchAll();
 
         $dailyAgg = [];
@@ -102,6 +105,7 @@ final class DailyExpenseService
                 'anggaran_id'      => $r['anggaran_id'] !== null ? (int) $r['anggaran_id'] : null,
                 'kategori_id'      => (int) $r['kategori_id'],
                 'prioritas'        => (string) $r['prioritas'],
+                'creator_name'     => (string) ($r['creator_name'] ?? ''),
                 'ada_struk'        => ((int) $r['ada_struk']) === 1,
             ];
         }
@@ -186,18 +190,20 @@ final class DailyExpenseService
         $escaped = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $q);
         $pattern = '%' . $escaped . '%';
 
+        $bookCond = BookAccessService::accessSqlCondition('b');
         $stmt = $pdo->prepare("
             SELECT t.id, t.tanggal_transaksi AS tanggal, t.keterangan, t.nominal
             FROM tb_transaksi t
             JOIN tb_buku_tabungan b ON t.buku_tabungan_id = b.id
-            WHERE b.user_id = ?
+            WHERE ({$bookCond})
               AND t.keterangan LIKE ? ESCAPE '\\\\'
             ORDER BY t.tanggal_transaksi DESC, t.id DESC
             LIMIT ?
         ");
         $stmt->bindValue(1, $userId, PDO::PARAM_INT);
-        $stmt->bindValue(2, $pattern, PDO::PARAM_STR);
-        $stmt->bindValue(3, $limit, PDO::PARAM_INT);
+        $stmt->bindValue(2, $userId, PDO::PARAM_INT);
+        $stmt->bindValue(3, $pattern, PDO::PARAM_STR);
+        $stmt->bindValue(4, $limit, PDO::PARAM_INT);
         $stmt->execute();
 
         $rows = $stmt->fetchAll();
@@ -227,14 +233,15 @@ final class DailyExpenseService
             throw new InvalidArgumentException('ID transaksi tidak valid.');
         }
 
+        $bookCond = BookAccessService::accessSqlCondition('b');
         $stmt = $pdo->prepare("
             SELECT t.bukti_pengeluaran
             FROM tb_transaksi t
             JOIN tb_buku_tabungan b ON t.buku_tabungan_id = b.id
-            WHERE t.id = ? AND b.user_id = ?
+            WHERE t.id = ? AND ({$bookCond})
             LIMIT 1
         ");
-        $stmt->execute([$trxId, $userId]);
+        $stmt->execute([$trxId, $userId, $userId]);
         $row = $stmt->fetch();
         if (!$row) {
             throw new RuntimeException('Transaksi tidak ditemukan atau bukan milik Anda.');

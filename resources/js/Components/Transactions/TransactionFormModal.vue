@@ -59,8 +59,12 @@ onUnmounted(() => clearPreviewUrl());
 
 const isEditing = computed(() => Boolean(props.transaction?.id));
 
+const editableAccounts = computed(() =>
+    (props.accounts || []).filter((a) => a.access_role !== 'viewer')
+);
+
 const selectedAccount = computed(() =>
-    (props.accounts || []).find((a) => String(a.id) === String(form.buku_tabungan_id)) || null
+    editableAccounts.value.find((a) => String(a.id) === String(form.buku_tabungan_id)) || null
 );
 
 const minDate = computed(() => {
@@ -110,8 +114,8 @@ watch(
             form.tanggal_transaksi = String(trx.tanggal || trx.tanggal_transaksi || todayStr).slice(0, 10);
         } else {
             const lastAcc = localStorage.getItem('ssju_last_acc');
-            const firstAcc = props.accounts?.[0]?.id ? String(props.accounts[0].id) : '';
-            const hasLastAcc = lastAcc && (props.accounts || []).some((a) => String(a.id) === lastAcc);
+            const firstAcc = editableAccounts.value?.[0]?.id ? String(editableAccounts.value[0].id) : '';
+            const hasLastAcc = lastAcc && editableAccounts.value.some((a) => String(a.id) === lastAcc);
             form.buku_tabungan_id = hasLastAcc ? lastAcc : firstAcc;
 
             const lastCat = localStorage.getItem('ssju_last_cat');
@@ -262,10 +266,10 @@ function submit() {
 
             <form class="p-6 overflow-y-auto space-y-4 chat-scroll" @submit.prevent="submit">
                 <div
-                    v-if="accounts.length === 0"
+                    v-if="editableAccounts.length === 0"
                     class="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-xs font-bold text-amber-800"
                 >
-                    Buat Buku Tabungan terlebih dahulu di menu Buku Tabungan sebelum mencatat transaksi.
+                    Buat Buku Tabungan (atau minta akses Editor) sebelum mencatat transaksi.
                 </div>
 
                 <!-- Tanggal Transaksi -->
@@ -309,7 +313,7 @@ function submit() {
                             required
                             class="w-full px-3.5 py-2.5 rounded-2xl border border-slate-200 text-xs font-bold bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
                         >
-                            <option v-for="acc in accounts" :key="acc.id" :value="String(acc.id)">
+                            <option v-for="acc in editableAccounts" :key="acc.id" :value="String(acc.id)">
                                 {{ acc.nama_buku }} ({{ formatIDR(acc.saldo_saat_ini) }})
                             </option>
                         </select>

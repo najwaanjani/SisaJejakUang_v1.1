@@ -8,6 +8,7 @@ use App\Http\Requests\Auth\UpdateProfileRequest;
 use App\Services\AuthService;
 use App\Services\BudgetPeriodService;
 use App\Services\NotificationService;
+use App\Services\PemasukanService;
 use App\Services\SystemLogger;
 use App\Services\TingkatService;
 use Illuminate\Http\RedirectResponse;
@@ -55,6 +56,7 @@ class AuthController extends Controller
         if ($user && $user->role === 'user') {
             $uid = (int) $user->id;
             TingkatService::ensureDefaults($pdo, $uid);
+            PemasukanService::ensureScheduledIncomes($pdo, $uid);
             BudgetPeriodService::ensureForUser($pdo, $uid);
             NotificationService::evaluateAll($pdo, $uid);
         }

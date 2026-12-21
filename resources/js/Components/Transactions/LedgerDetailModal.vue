@@ -44,10 +44,14 @@ const emit = defineEmits(['close', 'view-receipt']);
             </div>
 
             <div class="p-6 overflow-y-auto space-y-4">
-                <div class="grid grid-cols-3 gap-3 text-xs">
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
                     <div class="p-3 rounded-2xl bg-slate-50 border border-slate-100">
                         <span class="block text-[10px] font-black uppercase text-slate-400">Saldo Awal</span>
                         <span class="font-black text-slate-800">{{ formatIDR(entry.saldoAwal) }}</span>
+                    </div>
+                    <div class="p-3 rounded-2xl bg-emerald-50 border border-emerald-100">
+                        <span class="block text-[10px] font-black uppercase text-emerald-600">Total Pemasukan</span>
+                        <span class="font-black text-emerald-700">+{{ formatIDR(entry.totalPemasukan || 0) }}</span>
                     </div>
                     <div class="p-3 rounded-2xl bg-rose-50 border border-rose-100">
                         <span class="block text-[10px] font-black uppercase text-rose-500">Total Kredit</span>
@@ -57,6 +61,24 @@ const emit = defineEmits(['close', 'view-receipt']);
                         <span class="block text-[10px] font-black uppercase text-indigo-500">Saldo Akhir</span>
                         <span class="font-black text-indigo-700">{{ formatIDR(entry.saldoAkhir) }}</span>
                     </div>
+                </div>
+
+                <div v-if="(entry.incomes || []).length > 0" class="border border-emerald-200 rounded-2xl overflow-hidden">
+                    <div class="px-4 py-2 bg-emerald-50 text-[10px] font-black uppercase text-emerald-700">
+                        Mutasi Pemasukan ({{ entry.incomes.length }})
+                    </div>
+                    <table class="w-full text-left text-xs">
+                        <tbody class="divide-y divide-emerald-100">
+                            <tr v-for="inc in entry.incomes" :key="'inc-' + inc.id">
+                                <td class="px-4 py-2.5 text-slate-500 font-semibold whitespace-nowrap">{{ formatDateID(inc.tanggal_pemasukan) }}</td>
+                                <td class="px-4 py-2.5 font-bold text-slate-800">
+                                    {{ inc.keterangan }}
+                                    <span v-if="inc.creator_name" class="text-[10px] text-slate-400 font-semibold ml-1">· {{ inc.creator_name }}</span>
+                                </td>
+                                <td class="px-4 py-2.5 text-right font-black text-emerald-600 whitespace-nowrap">+{{ formatIDR(inc.nominal) }}</td>
+                            </tr>
+                        </tbody>
+                    </table>
                 </div>
 
                 <div v-if="entry.transactions.length === 0" class="py-8 text-center text-xs text-slate-400 italic">
@@ -81,6 +103,7 @@ const emit = defineEmits(['close', 'view-receipt']);
                                 <td class="px-4 py-3 font-bold text-slate-800">
                                     <div class="flex items-center gap-1.5">
                                         <span>{{ t.keterangan }}</span>
+                                        <span v-if="t.creator_name" class="text-[10px] text-slate-400 font-semibold">({{ t.creator_name }})</span>
                                         <button
                                             v-if="t.bukti_pengeluaran"
                                             type="button"

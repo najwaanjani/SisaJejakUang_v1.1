@@ -13,7 +13,17 @@ const props = defineProps({
         type: Object,
         default: () => ({}),
     },
+    accounts: {
+        type: Array,
+        default: () => [],
+    },
 });
+
+function canEditTrx(t) {
+    if (!props.accounts || props.accounts.length === 0) return true;
+    const acc = props.accounts.find((a) => Number(a.id) === Number(t.buku_tabungan_id));
+    return !acc || acc.access_role !== 'viewer';
+}
 
 const emit = defineEmits(['close', 'add-for-day', 'edit-trx', 'view-receipt']);
 
@@ -98,6 +108,7 @@ function deleteTransaction(t) {
                             <p class="font-black text-sm text-slate-800 break-words">{{ t.keterangan }}</p>
                             <p class="text-[11px] text-slate-500 font-semibold mt-0.5">
                                 {{ t.buku }} · {{ t.anggaran }} ({{ t.tingkat }})
+                                <template v-if="t.creator_name"> · Oleh {{ t.creator_name }}</template>
                             </p>
                         </div>
                         <span class="font-black text-sm text-rose-600 whitespace-nowrap">
@@ -131,6 +142,7 @@ function deleteTransaction(t) {
                                 <span>Struk</span>
                             </button>
                             <button
+                                v-if="canEditTrx(t)"
                                 type="button"
                                 class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 text-[11px] font-bold"
                                 @click="emit('edit-trx', t)"
@@ -139,6 +151,7 @@ function deleteTransaction(t) {
                                 <span>Edit</span>
                             </button>
                             <button
+                                v-if="canEditTrx(t)"
                                 type="button"
                                 class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 text-[11px] font-bold"
                                 @click="deleteTransaction(t)"

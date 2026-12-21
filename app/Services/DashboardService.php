@@ -144,8 +144,9 @@ final class DashboardService
 
         $health = FinancialHealthService::forUser($pdo, $userId, $today, null, true);
 
-        $stmtBal = $pdo->prepare("SELECT COALESCE(SUM(saldo_saat_ini), 0), COALESCE(SUM(saldo_awal), 0) FROM tb_buku_tabungan WHERE user_id = ?");
-        $stmtBal->execute([$userId]);
+        $bookCond = BookAccessService::accessSqlCondition('b');
+        $stmtBal = $pdo->prepare("SELECT COALESCE(SUM(b.saldo_saat_ini), 0), COALESCE(SUM(b.saldo_awal), 0) FROM tb_buku_tabungan b WHERE {$bookCond}");
+        $stmtBal->execute([$userId, $userId]);
         $balRow = $stmtBal->fetch(PDO::FETCH_NUM);
         $totalBalance = (float) ($balRow[0] ?? 0);
         $initialBalance = (float) ($balRow[1] ?? 0);
@@ -154,11 +155,11 @@ final class DashboardService
             SELECT COALESCE(SUM(t.nominal), 0)
             FROM tb_transaksi t
             JOIN tb_buku_tabungan b ON t.buku_tabungan_id = b.id
-            WHERE b.user_id = ?
+            WHERE ({$bookCond})
               AND t.tanggal_transaksi >= ?
               AND t.tanggal_transaksi < ?
         ");
-        $stmtMonthExp->execute([$userId, $monthStart, $nextMonthStart]);
+        $stmtMonthExp->execute([$userId, $userId, $monthStart, $nextMonthStart]);
         $monthlyExpense = (float) $stmtMonthExp->fetchColumn();
 
         $stmtLimit = $pdo->prepare("
@@ -166,19 +167,19 @@ final class DashboardService
             FROM tb_anggaran a
             JOIN tb_buku_tabungan b ON a.buku_tabungan_id = b.id
             LEFT JOIN tb_periode_anggaran p ON p.anggaran_id = a.id AND p.periode = ?
-            WHERE b.user_id = ?
+            WHERE {$bookCond}
         ");
-        $stmtLimit->execute([$periode, $userId]);
+        $stmtLimit->execute([$periode, $userId, $userId]);
         $totalBudgetLimits = (float) $stmtLimit->fetchColumn();
 
         $stmtPrio = $pdo->prepare("
             SELECT t.prioritas, COALESCE(SUM(t.nominal), 0) AS total
             FROM tb_transaksi t
             JOIN tb_buku_tabungan b ON t.buku_tabungan_id = b.id
-            WHERE b.user_id = ?
+            WHERE {$bookCond}
             GROUP BY t.prioritas
         ");
-        $stmtPrio->execute([$userId]);
+        $stmtPrio->execute([$userId, $userId]);
         $needs = 0.0;
         $wants = 0.0;
         foreach ($stmtPrio->fetchAll() as $row) {
@@ -190,15 +191,16 @@ final class DashboardService
         }
 
         $stmtRecent = $pdo->prepare("
-            SELECT t.*, b.nama_buku, k.nama_kategori
+            SELECT t.*, b.nama_buku, k.nama_kategori, u.name AS creator_name
             FROM tb_transaksi t
             JOIN tb_buku_tabungan b ON t.buku_tabungan_id = b.id
             JOIN tb_kategori k ON t.kategori_id = k.id
-            WHERE b.user_id = ?
+            LEFT JOIN tb_user u ON t.user_id = u.id
+            WHERE {$bookCond}
             ORDER BY t.tanggal_transaksi DESC, t.id DESC
             LIMIT 10
         ");
-        $stmtRecent->execute([$userId]);
+        $stmtRecent->execute([$userId, $userId]);
         $recentTransactions = $stmtRecent->fetchAll();
 
         $daysInMonth = (int) $today->format('t');
@@ -207,12 +209,12 @@ final class DashboardService
             SELECT DAY(t.tanggal_transaksi) AS hari, COALESCE(SUM(t.nominal), 0) AS total
             FROM tb_transaksi t
             JOIN tb_buku_tabungan b ON t.buku_tabungan_id = b.id
-            WHERE b.user_id = ?
+            WHERE ({$bookCond})
               AND t.tanggal_transaksi >= ?
               AND t.tanggal_transaksi < ?
             GROUP BY DAY(t.tanggal_transaksi)
         ");
-        $stmtDaily->execute([$userId, $monthStart, $nextMonthStart]);
+        $stmtDaily->execute([$userId, $userId, $monthStart, $nextMonthStart]);
         foreach ($stmtDaily->fetchAll() as $dr) {
             $dNum = (int) $dr['hari'];
             if (isset($dailyAmounts[$dNum])) {

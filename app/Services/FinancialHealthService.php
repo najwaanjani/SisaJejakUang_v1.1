@@ -62,19 +62,25 @@ final class FinancialHealthService
             BudgetPeriodService::ensureForUser($pdo, $userId, $asOf, $cfg);
         }
 
-        // 1. Ambil buku tabungan user dan rekonstruksi saldo pada tanggal asOf
+        // 1. Ambil buku tabungan yang dapat diakses user dan rekonstruksi saldo pada tanggal asOf
+        $bookCond = BookAccessService::accessSqlCondition('b');
         $stmtBooks = $pdo->prepare("
-            SELECT id, saldo_awal, saldo_saat_ini, created_at
-            FROM tb_buku_tabungan
-            WHERE user_id = ?
+            SELECT b.id, b.saldo_awal, b.saldo_saat_ini, b.created_at
+            FROM tb_buku_tabungan b
+            WHERE {$bookCond}
         ");
-        $stmtBooks->execute([$userId]);
+        $stmtBooks->execute([$userId, $userId]);
         $books = $stmtBooks->fetchAll();
 
         $stmtAfterAsOf = $pdo->prepare("
             SELECT COALESCE(SUM(nominal), 0)
             FROM tb_transaksi
             WHERE buku_tabungan_id = ? AND tanggal_transaksi >= ?
+        ");
+        $stmtIncomeAfterAsOf = $pdo->prepare("
+            SELECT COALESCE(SUM(nominal), 0)
+            FROM tb_pemasukan
+            WHERE buku_tabungan_id = ? AND tanggal_pemasukan >= ?
         ");
         $stmtMonthBookSpent = $pdo->prepare("
             SELECT COALESCE(SUM(nominal), 0)
@@ -83,9 +89,21 @@ final class FinancialHealthService
               AND tanggal_transaksi >= ?
               AND tanggal_transaksi < ?
         ");
+        $stmtMonthBookIncome = $pdo->prepare("
+            SELECT COALESCE(SUM(nominal), 0)
+            FROM tb_pemasukan
+            WHERE buku_tabungan_id = ?
+              AND tanggal_pemasukan >= ?
+              AND tanggal_pemasukan < ?
+        ");
         $stmtHasTrxUntil = $pdo->prepare("
             SELECT 1 FROM tb_transaksi
             WHERE buku_tabungan_id = ? AND tanggal_transaksi < ?
+            LIMIT 1
+        ");
+        $stmtHasIncomeUntil = $pdo->prepare("
+            SELECT 1 FROM tb_pemasukan
+            WHERE buku_tabungan_id = ? AND tanggal_pemasukan < ?
             LIMIT 1
         ");
 
@@ -100,7 +118,13 @@ final class FinancialHealthService
             if ($ensureCurrent === false || $isHistorical) {
                 if ($createdTs > $asOfEndTs) {
                     $stmtHasTrxUntil->execute([$bookId, $dayAfterAsOf]);
-                    if ($stmtHasTrxUntil->fetchColumn() === false) {
+                    $hasTrx = $stmtHasTrxUntil->fetchColumn() !== false;
+                    $hasInc = false;
+                    if (!$hasTrx) {
+                        $stmtHasIncomeUntil->execute([$bookId, $dayAfterAsOf]);
+                        $hasInc = $stmtHasIncomeUntil->fetchColumn() !== false;
+                    }
+                    if (!$hasTrx && !$hasInc) {
                         continue;
                     }
                 }
@@ -108,13 +132,17 @@ final class FinancialHealthService
 
             $stmtAfterAsOf->execute([$bookId, $dayAfterAsOf]);
             $trxAfter = (float) $stmtAfterAsOf->fetchColumn();
-            $balAtAsOf = (float) $book['saldo_saat_ini'] + $trxAfter;
+            $stmtIncomeAfterAsOf->execute([$bookId, $dayAfterAsOf]);
+            $incomeAfter = (float) $stmtIncomeAfterAsOf->fetchColumn();
+            $balAtAsOf = (float) $book['saldo_saat_ini'] + $trxAfter - $incomeAfter;
             $saldoSekarang += $balAtAsOf;
 
             if ($createdTs < $monthStart . ' 00:00:00') {
                 $stmtMonthBookSpent->execute([$bookId, $monthStart, $monthUpperBound]);
                 $spentMonth = (float) $stmtMonthBookSpent->fetchColumn();
-                $saldoAwalBulan += ($balAtAsOf + $spentMonth);
+                $stmtMonthBookIncome->execute([$bookId, $monthStart, $monthUpperBound]);
+                $incomeMonth = (float) $stmtMonthBookIncome->fetchColumn();
+                $saldoAwalBulan += ($balAtAsOf + $spentMonth - $incomeMonth);
             } else {
                 $saldoAwalBulan += (float) $book['saldo_awal'];
             }
@@ -129,11 +157,11 @@ final class FinancialHealthService
                    COUNT(t.id) AS trx_30h
             FROM tb_transaksi t
             JOIN tb_buku_tabungan b ON t.buku_tabungan_id = b.id
-            WHERE b.user_id = ?
+            WHERE ({$bookCond})
               AND t.tanggal_transaksi >= ?
               AND t.tanggal_transaksi < ?
         ");
-        $stmt30h->execute([$userId, $start30d, $dayAfterAsOf]);
+        $stmt30h->execute([$userId, $userId, $start30d, $dayAfterAsOf]);
         $stats30h = $stmt30h->fetch() ?: [];
         $pengeluaran30h = (float) ($stats30h['total_30h'] ?? 0.0);
         $hariTercatat30h = (int) ($stats30h['hari_30h'] ?? 0);
@@ -165,7 +193,7 @@ final class FinancialHealthService
             FROM tb_anggaran a
             JOIN tb_buku_tabungan b ON a.buku_tabungan_id = b.id
             LEFT JOIN tb_periode_anggaran p ON p.anggaran_id = a.id AND p.periode = ?
-            WHERE b.user_id = ?
+            WHERE ({$bookCond})
               AND (? = 0 OR a.created_at <= ? OR p.id IS NOT NULL)
         ");
         $historicalFlag = ($ensureCurrent === false || $isHistorical) ? 1 : 0;
@@ -173,6 +201,7 @@ final class FinancialHealthService
             $monthStart,
             $monthUpperBound,
             $periode,
+            $userId,
             $userId,
             $historicalFlag,
             $asOfEndTs,
@@ -220,12 +249,12 @@ final class FinancialHealthService
             FROM tb_transaksi t
             JOIN tb_buku_tabungan b ON t.buku_tabungan_id = b.id
             LEFT JOIN tb_anggaran a ON t.anggaran_id = a.id
-            WHERE b.user_id = ?
+            WHERE ({$bookCond})
               AND t.tanggal_transaksi >= ?
               AND t.tanggal_transaksi < ?
             GROUP BY a.tingkat_id
         ");
-        $stmtKomp->execute([$userId, $start30d, $dayAfterAsOf]);
+        $stmtKomp->execute([$userId, $userId, $start30d, $dayAfterAsOf]);
         foreach ($stmtKomp->fetchAll() as $kr) {
             $tid = $kr['raw_tid'] !== null ? (int) $kr['raw_tid'] : $fallbackTierId;
             if (!isset($spentByTier[$tid])) {
@@ -310,12 +339,12 @@ final class FinancialHealthService
             SELECT t.tanggal_transaksi AS tgl, COALESCE(SUM(t.nominal), 0) AS total
             FROM tb_transaksi t
             JOIN tb_buku_tabungan b ON t.buku_tabungan_id = b.id
-            WHERE b.user_id = ?
+            WHERE ({$bookCond})
               AND t.tanggal_transaksi >= ?
               AND t.tanggal_transaksi < ?
             GROUP BY t.tanggal_transaksi
         ");
-        $stmt7d->execute([$userId, $start7d, $dayAfterAsOf]);
+        $stmt7d->execute([$userId, $userId, $start7d, $dayAfterAsOf]);
         foreach ($stmt7d->fetchAll() as $dr) {
             if (isset($daily7d[$dr['tgl']])) {
                 $daily7d[$dr['tgl']] = (float) $dr['total'];

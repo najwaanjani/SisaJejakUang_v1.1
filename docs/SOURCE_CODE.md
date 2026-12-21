@@ -8,12 +8,12 @@ Dokumen ini memetakan arsitektur kode aplikasi pasca migrasi penuh dari native P
 
 - `app/Domain/` — Aturan bisnis murni dan perhitungan deterministik (tanpa dependensi DB/HTTP).
 - `app/Services/` — Layanan domain & transaksi atomik PDO (`SELECT ... FOR UPDATE`, `SAVEPOINT`, rollback).
-- `app/Models/` — 11 model Eloquent terpetakan ke tabel `tb_*` eksisting di `db_sisajejakuang`.
+- `app/Models/` — 14 model Eloquent terpetakan ke tabel `tb_*` di `db_sisajejakuang` (termasuk `Pemasukan`, `BukuTabunganMember`, dan `BukuTabunganInvitation`).
 - `app/Http/Middleware/` — Proteksi role (`EnsureAdmin`, `EnsureSuperAdmin`) & shared data Inertia (`HandleInertiaRequests`).
-- `app/Http/Requests/` — FormRequest validasi input Auth, User, Category, dan Chat.
-- `app/Http/Controllers/` — Controller Inertia & endpoint JSON (`AuthController`, `ChatController`, `User/*`, `Admin/*`).
-- `routes/web.php` — Definisi 49 route aplikasi (Landing, Guest Auth, User Mode, Chat, dan Prefix `/admin`).
-- `database/migrations/` — 11 migrasi idempoten (`hasTable` guard) yang kompatibel penuh dengan skema `db_sisajejakuang`.
+- `app/Http/Requests/` — FormRequest validasi input Auth, User (`StoreBatchIncomeRequest`, `StoreBookShareInviteRequest`, dll.), Category, dan Chat.
+- `app/Http/Controllers/` — Controller Inertia, email invitation (`BookShareController` + `BookShareInvitationMail`), pemasukan batch (`IncomeController`), & endpoint JSON (`AuthController`, `ChatController`, `User/*`, `Admin/*`).
+- `routes/web.php` — Definisi 59 route aplikasi (Landing, Guest Auth, User Mode + Incomes/Sharing/Exports, Chat, dan Prefix `/admin`).
+- `database/migrations/` — Migrasi idempoten (`hasTable` guard + penyesuaian `uq_notif_user` untuk kolaborasi) yang kompatibel penuh dengan skema `db_sisajejakuang`.
 - `resources/views/` — `landing.blade.php` (halaman publik Bootstrap) & `app.blade.php` (root container `@inertia` + `@vite`).
 - `resources/js/` — Aplikasi SPA Vue 3 (`Layouts/`, `Pages/`, `Components/`, `Composables/`, `Utils/`).
 
@@ -31,13 +31,13 @@ Dokumen ini memetakan arsitektur kode aplikasi pasca migrasi penuh dari native P
 
 ### Domain & Services (`app/Domain/`, `app/Services/`)
 - `app/Domain/`: `ScoringConfig`, `FinancialHealth`, `BudgetPeriod`, `Recommendations`, `KalenderFormat`.
-- `app/Services/`: `AdminRoleService`, `AnggaranService`, `AuthService`, `BudgetPeriodService`, `BukuTabunganService`, `ChatService`, `DailyExpenseService`, `DashboardService`, `FinancialHealthService`, `NotificationService`, `SkorBulananService`, `SystemLogger`, `TingkatService`, `TransaksiService`.
+- `app/Services/`: `AdminRoleService`, `AnggaranService`, `AuthService`, `BookAccessService`, `BudgetPeriodService`, `BukuTabunganService`, `ChatService`, `DailyExpenseService`, `DashboardService`, `ExcelExportService`, `FinancialHealthService`, `NotificationService`, `PemasukanService`, `SkorBulananService`, `SystemLogger`, `TingkatService`, `TransaksiService`.
 
 ### Controllers (`app/Http/Controllers/`)
-- `AuthController.php`: `showApp`, `login` (menjalankan `TingkatService::ensureDefaults`, `BudgetPeriodService::ensureForUser`, `NotificationService::evaluateAll` bagi `user`), `register` (memaksa `role = 'user'`), `updateAccount`, `deleteAccount` (menjaga aturan super admin terakhir), dan `logout`.
+- `AuthController.php`: `showApp`, `login` (menjalankan `TingkatService::ensureDefaults`, `PemasukanService::ensureScheduledIncomes`, `BudgetPeriodService::ensureForUser`, `NotificationService::evaluateAll` bagi `user`), `register` (memaksa `role = 'user'`), `updateAccount`, `deleteAccount` (menjaga aturan super admin terakhir), dan `logout`.
 - `ChatController.php`: `adminIndex`, `conversations`, `history`, `unread`, `send`, dan `markRead` dengan isolasi riwayat `user_id` dan proteksi CSRF `web`.
-- `User/`: `DashboardController`, `AccountController`, `BudgetController`, `TierController`, `TransactionController` (termasuk `search` JSON dan `receipt` private file serving dengan cek kepemilikan `tb_buku_tabungan.user_id`), `CustomCategoryController`, `NotificationController`, dan `SettingsController`.
-- `Admin/`: `DashboardController`, `UserAuditController` (`index`, `summary` JSON, `promote` khusus `super_admin`), `MasterCategoryController`, `LogController` (`paginate(10)`), `DatabaseExportController` (`streamDownload` 11 tabel), dan `PageController` (`guide`, `settings`).
+- `User/`: `DashboardController`, `AccountController`, `IncomeController` (`batchStore` 2 kolom dengan substitusi nominal kosong ke `0`), `BookShareController` (`invite` via `BookShareInvitationMail`, `showInvitation`, `accept`, `decline`, `removeMember`, `revokeInvitation`), `BudgetController`, `TierController`, `TransactionController` (termasuk `search` JSON, `scoreRecap`, `ledgerPreview`, `exportExcel` `.xlsx` OpenSpout, `exportCsv`, dan `receipt` dengan akses kolaboratif `BookAccessService::canView`), `CustomCategoryController`, `NotificationController`, dan `SettingsController`.
+- `Admin/`: `DashboardController`, `UserAuditController` (`index`, `summary` JSON, `promote` khusus `super_admin`), `MasterCategoryController`, `LogController` (`paginate(10)`), `DatabaseExportController` (`streamDownload` seluruh tabel termasuk pemasukan & kolaborasi), dan `PageController` (`guide`, `settings`).
 
 ---
 
@@ -52,7 +52,8 @@ Dokumen ini memetakan arsitektur kode aplikasi pasca migrasi penuh dari native P
 ### Halaman (`resources/js/Pages/`)
 - `Auth/LoginRegister.vue`: tab Masuk & Daftar.
 - `User/Dashboard.vue`: Kartu Skor Kesehatan Finansial v2, Komposisi 30 Hari full-width, 4 kartu statistik, dan 5 transaksi terakhir beserta pratinjau struk (`ReceiptPreviewModal.vue`).
-- `User/Accounts.vue`: grid buku tabungan, accordion anggaran bulan berjalan (`Tersier (otomatis)`), serta `AccountModal.vue` (proyeksi saldo real-time), `BudgetModal.vue`, dan `ManageTiersModal.vue`.
-- `User/Transactions.vue`: menggabungkan `CustomCategoriesCard.vue`, `GeneralLedgerCard.vue` (`LedgerDetailModal.vue` + `LedgerPdfPreviewModal.vue` dengan lazy dynamic import `html2pdf.js`), `ExpenseCalendarCard.vue` (heatmap 7×6 + pencarian 250ms), `CalendarDayModal.vue` (bottom sheet responsif `max-h-[70vh]`), `SnapshotSummaryModal.vue`, dan `TransactionFormModal.vue` (backdate, filter anggaran eligible, memori `localStorage`, upload struk multipart maks. 2 MB).
+- `User/Accounts.vue`: grid buku tabungan pribadi & bersama (badge peran `owner`/`editor`/`viewer`), banner undangan tertunda, tombol `+ Tambah Pemasukan` (`IncomeBatchModal.vue` form 2 kolom + jadwal bulanan otomatis), `BookShareModal.vue`, riwayat pemasukan, accordion anggaran bulan berjalan (`Tersier (otomatis)`), serta `AccountModal.vue`, `BudgetModal.vue`, dan `ManageTiersModal.vue`.
+- `User/InvitationAccept.vue`: halaman konfirmasi terima/tolak undangan kolaborasi via tautan email bertoken.
+- `User/Transactions.vue`: menggabungkan `CustomCategoriesCard.vue`, `GeneralLedgerCard.vue` (`LedgerDetailModal.vue`, `LedgerExcelPreviewModal.vue`, ekspor `.xlsx` OpenSpout & `.csv` per buku tabungan + pemasukan + rekap bulan/tahun tanpa sel nominal `null`, serta `MoneyTrailRecapModal.vue`), `ExpenseCalendarCard.vue` (heatmap 7×6 + pencarian 250ms), `CalendarDayModal.vue` (bottom sheet responsif `max-h-[70vh]` dengan info pencatat `creator_name` & proteksi UI viewer), `SnapshotSummaryModal.vue`, dan `TransactionFormModal.vue`.
 - `User/Notifications.vue` & `User/Settings.vue`: notifikasi budget + pengaturan akun (`AccountSettingsForm.vue`).
 - `Admin/`: `Dashboard.vue` (`WeeklyLineChart.vue`), `Chats.vue`, `Users.vue` (`UserSummaryModal.vue`), `Categories.vue`, `Logs.vue`, `Guide.vue`, dan `Settings.vue`.

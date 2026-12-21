@@ -119,7 +119,8 @@ CREATE TABLE IF NOT EXISTS `tb_notifikasi` (
   `is_read` tinyint(1) NOT NULL DEFAULT '0',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
-  UNIQUE KEY `uq_notif` (`anggaran_id`, `jenis`, `periode`),
+  UNIQUE KEY `uq_notif_user` (`user_id`, `anggaran_id`, `jenis`, `periode`),
+  KEY `idx_notif_anggaran` (`anggaran_id`),
   KEY `idx_user_read` (`user_id`, `is_read`, `created_at`),
   CONSTRAINT `fk_notif_user` FOREIGN KEY (`user_id`) REFERENCES `tb_user` (`id`) ON DELETE CASCADE,
   CONSTRAINT `fk_notif_anggaran` FOREIGN KEY (`anggaran_id`) REFERENCES `tb_anggaran` (`id`) ON DELETE CASCADE
@@ -159,4 +160,58 @@ CREATE TABLE IF NOT EXISTS `tb_chat_messages` (
   KEY `idx_chat_user_message` (`user_id`, `id`),
   KEY `idx_chat_user_unread` (`user_id`, `sender_role`, `is_read`),
   CONSTRAINT `fk_chat_messages_user` FOREIGN KEY (`user_id`) REFERENCES `tb_user` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+
+CREATE TABLE IF NOT EXISTS `tb_pemasukan` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `user_id` int NOT NULL,
+  `buku_tabungan_id` int NOT NULL,
+  `nominal` decimal(15,2) NOT NULL,
+  `tanggal_pemasukan` date NOT NULL,
+  `keterangan` varchar(255) NOT NULL DEFAULT '',
+  `mode_input` enum('manual','otomatis') NOT NULL DEFAULT 'manual',
+  `jadwal_otomatis` enum('sekali','bulanan') NOT NULL DEFAULT 'sekali',
+  `parent_schedule_id` bigint unsigned DEFAULT NULL,
+  `periode_auto` char(7) DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_pemasukan_auto_month` (`parent_schedule_id`, `periode_auto`),
+  KEY `idx_pemasukan_book_date` (`buku_tabungan_id`, `tanggal_pemasukan`),
+  KEY `idx_pemasukan_user_date` (`user_id`, `tanggal_pemasukan`),
+  CONSTRAINT `fk_pemasukan_user` FOREIGN KEY (`user_id`) REFERENCES `tb_user` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_pemasukan_buku` FOREIGN KEY (`buku_tabungan_id`) REFERENCES `tb_buku_tabungan` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `tb_buku_tabungan_members` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `buku_tabungan_id` int NOT NULL,
+  `user_id` int NOT NULL,
+  `role` enum('owner','editor','viewer') NOT NULL DEFAULT 'editor',
+  `joined_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_buku_member` (`buku_tabungan_id`, `user_id`),
+  KEY `idx_member_user` (`user_id`),
+  CONSTRAINT `fk_member_buku` FOREIGN KEY (`buku_tabungan_id`) REFERENCES `tb_buku_tabungan` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_member_user` FOREIGN KEY (`user_id`) REFERENCES `tb_user` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `tb_buku_tabungan_invitations` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `buku_tabungan_id` int NOT NULL,
+  `inviter_id` int NOT NULL,
+  `invitee_email` varchar(150) NOT NULL,
+  `role` enum('editor','viewer') NOT NULL DEFAULT 'editor',
+  `token` char(64) NOT NULL,
+  `status` enum('pending','accepted','declined','revoked') NOT NULL DEFAULT 'pending',
+  `expires_at` datetime NOT NULL,
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_invitation_token` (`token`),
+  KEY `idx_invitation_email_status` (`invitee_email`, `status`),
+  KEY `idx_invitation_book` (`buku_tabungan_id`),
+  CONSTRAINT `fk_invitation_buku` FOREIGN KEY (`buku_tabungan_id`) REFERENCES `tb_buku_tabungan` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_invitation_inviter` FOREIGN KEY (`inviter_id`) REFERENCES `tb_user` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

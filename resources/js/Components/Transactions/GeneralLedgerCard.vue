@@ -1,11 +1,10 @@
 <script setup>
 import { computed, ref } from 'vue';
 import { usePage } from '@inertiajs/vue3';
-import { Award, BookOpen, Download, Eye, FileText, ChevronDown } from 'lucide-vue-next';
+import { Award, BookOpen, Download, Eye, FileSpreadsheet, FileText, ChevronDown } from 'lucide-vue-next';
 import LedgerDetailModal from './LedgerDetailModal.vue';
-import LedgerPdfPreviewModal from './LedgerPdfPreviewModal.vue';
+import LedgerExcelPreviewModal from '../Exports/LedgerExcelPreviewModal.vue';
 import MoneyTrailRecapModal from '../Exports/MoneyTrailRecapModal.vue';
-import { pushToast } from '../../Composables/useToastBus';
 import { formatIDR, todayJakartaYmd } from '../../Utils/formatters';
 
 const props = defineProps({
@@ -14,6 +13,10 @@ const props = defineProps({
         default: () => [],
     },
     transactions: {
+        type: Array,
+        default: () => [],
+    },
+    incomes: {
         type: Array,
         default: () => [],
     },
@@ -27,68 +30,46 @@ const ledgerStart = ref(`${todayStr.slice(0, 7)}-01`);
 const ledgerEnd = ref(todayStr);
 
 const selectedEntry = ref(null);
-const pdfModalOpen = ref(false);
+const excelModalOpen = ref(false);
 const recapModalOpen = ref(false);
 const exportMenuOpen = ref(false);
 
-function csvCell(val) {
-    const str = String(val ?? '').replace(/"/g, '""');
-    return `"${str}"`;
-}
-
-function downloadCsv() {
-    exportMenuOpen.value = false;
-    const rows = [
-        ['Buku Tabungan', 'Tanggal', 'Keterangan', 'Kategori', 'Prioritas', 'Nominal Pengeluaran'].map(csvCell).join(','),
-    ];
-
-    ledgerEntries.value.forEach((entry) => {
-        if (entry.transactions.length === 0) {
-            rows.push(
-                [entry.account.nama_buku, '-', 'Tidak ada transaksi', '-', '-', 0].map(csvCell).join(',')
-            );
-        } else {
-            entry.transactions.forEach((t) => {
-                rows.push(
-                    [
-                        entry.account.nama_buku,
-                        t.tanggal_transaksi,
-                        t.keterangan,
-                        t.nama_kategori,
-                        t.prioritas,
-                        Number(t.nominal || 0),
-                    ].map(csvCell).join(',')
-                );
-            });
-        }
-        rows.push(
-            [entry.account.nama_buku, '', 'Subtotal Saldo Awal / Kredit / Saldo Akhir', `${entry.saldoAwal}`, `${entry.totalKredit}`, `${entry.saldoAkhir}`]
-                .map(csvCell)
-                .join(',')
-        );
+const excelExportUrl = computed(() => {
+    const qs = new URLSearchParams({
+        start_date: ledgerStart.value || `${todayStr.slice(0, 7)}-01`,
+        end_date: ledgerEnd.value || todayStr,
     });
+    return `/transactions/export-excel?${qs.toString()}`;
+});
 
-    const csvContent = '\uFEFF' + rows.join('\r\n');
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `SisaJejakUang_Transaksi_${ledgerStart.value}_sd_${ledgerEnd.value}.csv`;
-    link.click();
-    URL.revokeObjectURL(url);
-    pushToast('Data transaksi CSV berhasil diunduh!', 'success');
-}
+const csvExportUrl = computed(() => {
+    const qs = new URLSearchParams({
+        start_date: ledgerStart.value || `${todayStr.slice(0, 7)}-01`,
+        end_date: ledgerEnd.value || todayStr,
+    });
+    return `/transactions/export-csv?${qs.toString()}`;
+});
 
 const ledgerEntries = computed(() => {
     const startVal = ledgerStart.value || `${todayStr.slice(0, 7)}-01`;
     const endVal = ledgerEnd.value || todayStr;
 
     return (props.accounts || []).map((acc) => {
-        const beforeSum = (props.transactions || [])
+        const expBeforeSum = (props.transactions || [])
             .filter((t) => Number(t.buku_tabungan_id) === Number(acc.id) && String(t.tanggal_transaksi) < startVal)
             .reduce((s, t) => s + Number(t.nominal || 0), 0);
 
-        const saldoAwal = Number(acc.saldo_awal || 0) - beforeSum;
+        const incBeforeSum = (props.incomes || [])
+            .filter((inc) => Number(inc.buku_tabungan_id) === Number(acc.id) && String(inc.tanggal_pemasukan) < startVal)
+            .reduce((s, inc) => s + Number(inc.nominal || 0), 0);
+
+        const saldoAwal = Number(acc.saldo_awal || 0) + incBeforeSum - expBeforeSum;
+
+        const incDuring = (props.incomes || []).filter((inc) => {
+            const d = String(inc.tanggal_pemasukan);
+            return Number(inc.buku_tabungan_id) === Number(acc.id) && d >= startVal && d <= endVal;
+        });
+        const totalPemasukan = incDuring.reduce((s, inc) => s + Number(inc.nominal || 0), 0);
 
         const trxsDuring = (props.transactions || []).filter((t) => {
             const d = String(t.tanggal_transaksi);
@@ -96,14 +77,16 @@ const ledgerEntries = computed(() => {
         });
 
         const totalKredit = trxsDuring.reduce((s, t) => s + Number(t.nominal || 0), 0);
-        const saldoAkhir = saldoAwal - totalKredit;
+        const saldoAkhir = saldoAwal + totalPemasukan - totalKredit;
 
         return {
             account: acc,
             saldoAwal,
+            totalPemasukan,
             totalKredit,
             saldoAkhir,
             transactions: trxsDuring,
+            incomes: incDuring,
         };
     });
 });
@@ -112,10 +95,11 @@ const cumulative = computed(() =>
     ledgerEntries.value.reduce(
         (acc, e) => ({
             saldoAwal: acc.saldoAwal + e.saldoAwal,
+            totalPemasukan: acc.totalPemasukan + e.totalPemasukan,
             totalKredit: acc.totalKredit + e.totalKredit,
             saldoAkhir: acc.saldoAkhir + e.saldoAkhir,
         }),
-        { saldoAwal: 0, totalKredit: 0, saldoAkhir: 0 }
+        { saldoAwal: 0, totalPemasukan: 0, totalKredit: 0, saldoAkhir: 0 }
     )
 );
 </script>
@@ -129,7 +113,7 @@ const cumulative = computed(() =>
                     <span>Neraca Buku Besar</span>
                 </h2>
                 <p class="text-xs text-slate-500 mt-0.5">
-                    Audit mutasi saldo awal, kredit pengeluaran, dan saldo akhir per buku tabungan.
+                    Audit saldo awal, pemasukan, pengeluaran, dan saldo akhir per buku tabungan.
                 </p>
             </div>
 
@@ -146,17 +130,24 @@ const cumulative = computed(() =>
 
                 <div
                     v-if="exportMenuOpen"
-                    class="absolute right-0 mt-2 w-60 bg-white rounded-2xl shadow-xl border border-slate-200 py-1.5 z-30"
+                    class="absolute right-0 mt-2 w-64 bg-white rounded-2xl shadow-xl border border-slate-200 py-1.5 z-30"
                 >
-                    <button
-                        type="button"
-                        :disabled="accounts.length === 0"
-                        class="w-full text-left px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-indigo-50 disabled:opacity-40 flex items-center gap-2.5"
-                        @click="downloadCsv"
+                    <a
+                        :href="excelExportUrl"
+                        class="w-full text-left px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-emerald-50 flex items-center gap-2.5"
+                        @click="exportMenuOpen = false"
                     >
-                        <Download class="w-4 h-4 text-emerald-600 shrink-0" />
+                        <FileSpreadsheet class="w-4 h-4 text-emerald-600 shrink-0" />
+                        <span>Unduh Excel Detail (.xlsx)</span>
+                    </a>
+                    <a
+                        :href="csvExportUrl"
+                        class="w-full text-left px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-indigo-50 flex items-center gap-2.5"
+                        @click="exportMenuOpen = false"
+                    >
+                        <Download class="w-4 h-4 text-indigo-600 shrink-0" />
                         <span>Ekspor Data CSV</span>
-                    </button>
+                    </a>
                     <button
                         type="button"
                         class="w-full text-left px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-indigo-50 flex items-center gap-2.5"
@@ -168,11 +159,11 @@ const cumulative = computed(() =>
                     <button
                         type="button"
                         :disabled="accounts.length === 0"
-                        class="w-full text-left px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-indigo-50 disabled:opacity-40 flex items-center gap-2.5 border-t border-slate-100 mt-1 pt-2.5"
-                        @click="exportMenuOpen = false; pdfModalOpen = true"
+                        class="w-full text-left px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-emerald-50 disabled:opacity-40 flex items-center gap-2.5 border-t border-slate-100 mt-1 pt-2.5"
+                        @click="exportMenuOpen = false; excelModalOpen = true"
                     >
-                        <FileText class="w-4 h-4 text-indigo-600 shrink-0" />
-                        <span>Pratinjau Cetak PDF</span>
+                        <FileText class="w-4 h-4 text-emerald-600 shrink-0" />
+                        <span>Pratinjau Laporan Excel</span>
                     </button>
                 </div>
             </div>
@@ -217,7 +208,7 @@ const cumulative = computed(() =>
                 <div>
                     <p class="text-xs font-black text-slate-800">{{ entry.account.nama_buku }}</p>
                     <p class="text-[11px] text-slate-500 font-semibold">
-                        Awal: {{ formatIDR(entry.saldoAwal) }} · Kredit: <span class="text-rose-600">-{{ formatIDR(entry.totalKredit) }}</span>
+                        Awal: {{ formatIDR(entry.saldoAwal) }} · Pemasukan: <span class="text-emerald-700">+{{ formatIDR(entry.totalPemasukan) }}</span> · Kredit: <span class="text-rose-600">-{{ formatIDR(entry.totalKredit) }}</span>
                     </p>
                 </div>
                 <div class="flex items-center gap-2">
@@ -247,14 +238,11 @@ const cumulative = computed(() =>
             @view-receipt="(t) => emit('view-receipt', t)"
         />
 
-        <LedgerPdfPreviewModal
-            :open="pdfModalOpen"
-            :ledger-entries="ledgerEntries"
-            :cumulative="cumulative"
+        <LedgerExcelPreviewModal
+            :open="excelModalOpen"
             :start-date="ledgerStart"
             :end-date="ledgerEnd"
-            :user-name="page.props.auth?.user?.name || ''"
-            @close="pdfModalOpen = false"
+            @close="excelModalOpen = false"
         />
 
         <MoneyTrailRecapModal

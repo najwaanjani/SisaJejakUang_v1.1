@@ -63,10 +63,10 @@ final class AnggaranService
             JOIN tb_buku_tabungan b ON a.buku_tabungan_id = b.id
             LEFT JOIN tb_tingkat_anggaran t ON a.tingkat_id = t.id
             LEFT JOIN tb_periode_anggaran p ON p.anggaran_id = a.id AND p.periode = ?
-            WHERE a.buku_tabungan_id = ? AND b.user_id = ?
+            WHERE a.buku_tabungan_id = ? AND (b.user_id = ? OR EXISTS (SELECT 1 FROM tb_buku_tabungan_members btm WHERE btm.buku_tabungan_id = b.id AND btm.user_id = ?))
             ORDER BY a.id ASC
         ");
-        $stmt->execute([$monthStart, $nextMonthStart, $periode, $bukuTabunganId, $userId]);
+        $stmt->execute([$monthStart, $nextMonthStart, $periode, $bukuTabunganId, $userId, $userId]);
         $rows = $stmt->fetchAll();
 
         $result = [];
@@ -137,10 +137,10 @@ final class AnggaranService
             throw new InvalidArgumentException('Semua kolom anggaran wajib diisi dengan valid.');
         }
 
-        $stmtBook = $pdo->prepare("SELECT nama_buku, saldo_saat_ini FROM tb_buku_tabungan WHERE id = ? AND user_id = ?");
-        $stmtBook->execute([$bukuTabunganId, $userId]);
+        $stmtBook = $pdo->prepare("SELECT nama_buku, saldo_saat_ini FROM tb_buku_tabungan WHERE id = ?");
+        $stmtBook->execute([$bukuTabunganId]);
         $book = $stmtBook->fetch();
-        if (!$book) {
+        if (!$book || !BookAccessService::canEdit($pdo, $bukuTabunganId, $userId)) {
             throw new RuntimeException('Buku tabungan tidak ditemukan.');
         }
 
@@ -237,9 +237,9 @@ final class AnggaranService
             SELECT a.id, a.buku_tabungan_id, a.tingkat_id, b.nama_buku, b.saldo_saat_ini
             FROM tb_anggaran a
             JOIN tb_buku_tabungan b ON a.buku_tabungan_id = b.id
-            WHERE a.id = ? AND b.user_id = ?
+            WHERE a.id = ? AND (b.user_id = ? OR EXISTS (SELECT 1 FROM tb_buku_tabungan_members btm WHERE btm.buku_tabungan_id = b.id AND btm.user_id = ? AND btm.role IN ('owner', 'editor')))
         ");
-        $stmt->execute([$id, $userId]);
+        $stmt->execute([$id, $userId, $userId]);
         $budget = $stmt->fetch();
         if (!$budget) {
             throw new RuntimeException('Anggaran tidak ditemukan atau bukan milik Anda.');
@@ -308,9 +308,9 @@ final class AnggaranService
             SELECT a.nama_anggaran, b.nama_buku
             FROM tb_anggaran a
             JOIN tb_buku_tabungan b ON a.buku_tabungan_id = b.id
-            WHERE a.id = ? AND b.user_id = ?
+            WHERE a.id = ? AND (b.user_id = ? OR EXISTS (SELECT 1 FROM tb_buku_tabungan_members btm WHERE btm.buku_tabungan_id = b.id AND btm.user_id = ? AND btm.role IN ('owner', 'editor')))
         ");
-        $stmt->execute([$id, $userId]);
+        $stmt->execute([$id, $userId, $userId]);
         $budget = $stmt->fetch();
         if (!$budget) {
             throw new RuntimeException('Anggaran tidak ditemukan atau bukan milik Anda.');

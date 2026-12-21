@@ -6,8 +6,10 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\User\StoreAccountRequest;
 use App\Http\Requests\User\UpdateAccountRequest;
 use App\Models\BukuTabungan;
+use App\Services\BookAccessService;
 use App\Services\BudgetPeriodService;
 use App\Services\BukuTabunganService;
+use App\Services\PemasukanService;
 use App\Services\SystemLogger;
 use App\Services\TingkatService;
 use Illuminate\Http\RedirectResponse;
@@ -23,11 +25,14 @@ class AccountController extends Controller
         $pdo = $this->pdo();
 
         TingkatService::ensureDefaults($pdo, $uid);
+        PemasukanService::ensureScheduledIncomes($pdo, $uid);
         BudgetPeriodService::ensureForUser($pdo, $uid);
 
         return Inertia::render('User/Accounts', [
             'accounts' => $this->userAccountsWithBudgets($uid),
             'tiers' => TingkatService::list($pdo, $uid),
+            'pending_invitations' => BookAccessService::pendingInvitationsForEmail($pdo, (string) $request->user()->email),
+            'incomes' => PemasukanService::list($pdo, $uid),
         ]);
     }
 

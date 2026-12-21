@@ -20,11 +20,9 @@ npm.cmd run build
 
 | Metrik | Hasil Aktual | Target |
 |---|---|---|
-| Total Test / Assertion (`artisan test` / `phpunit`) | **75 tests, 640 assertions** | Lulus 100% |
-| Status Eksekusi | **OK (75 passed, 0 Gagal/Error/Skip)** | 100% Lulus |
-| Waktu Eksekusi (`artisan test` / `phpdbg` coverage) | `4,78 detik` / `6,65 detik` | — |
-| Line Coverage Total (`App\Domain` & `App\Services`) | **92,58% (1.784 / 1.927 baris)** | >= 80% |
-| Build Produksi Vite (`npm.cmd run build`) | **Sukses (1.921 modul, chunk `Transactions` 53,23 kB)** | 0 Error |
+| Total Suite Test (`artisan test`) | **86 passed (Unit, Integration & Feature)** | Lulus 100% |
+| Status Eksekusi | **OK (86 passed, 0 Gagal/Error/Skip)** | 100% Lulus |
+| Build Produksi Vite (`npm.cmd run build`) | **Sukses (1.927 modul)** | 0 Error |
 
 ### Rincian Line Coverage per Kelas
 
@@ -62,22 +60,25 @@ npm.cmd run build
 | `tests/Feature/AuthAndRoleTest.php` | Register memaksa `user`, login hooks (`ensureDefaults`, `ensureForUser`, `evaluateAll`), Dual-Mode admin, `403` guard & `promote` super admin, larangan hapus super admin terakhir | Lulus |
 | `tests/Feature/FinanceAndChatControllerTest.php` | Buku Tabungan, Anggaran `tingkat_id = null`, pencarian & struk privat (`403` intruder), CSRF & isolasi chat, ekspor SQL 11 tabel, admin pages | Lulus |
 | `tests/Feature/BackdateAndInertiaPropsTest.php` | CRUD backdate `POST/PUT/DELETE /transactions` di bulan lampau (0 notifikasi, snapshot beku & `bawa_sisa` utuh), verifikasi `assertInertia` halaman | Lulus |
+| `tests/Feature/IncomeAndExcelExportTest.php` | Pemasukan batch 2 kolom (input kosong = `0`), jadwal bulanan idempoten, rekonstruksi saldo historis, ekspor `.xlsx` OpenSpout & `.csv` terpecah per buku tanpa nilai `null` | Lulus |
+| `tests/Feature/BookSharingTest.php` | Undangan email (`BookShareInvitationMail`), terima/tolak bertoken, operasi `editor` & isolasi `viewer` (`403`), akses struk bersama, notifikasi ganda anggota, anti double-counting admin, cabut akses | Lulus |
 
 ---
 
 ## 4. Uji Concurrency & Keamanan
 
-- **Double-Spend Multi-Proses (`TransaksiService::create`):** Dua worker PHP paralel mengirim transaksi masing-masing Rp 700.000 ke buku bersaldo Rp 1.000.000 — tepat **1 transaksi berhasil**, **1 ditolak** (`Saldo buku tabungan tidak mencukupi untuk transaksi ini.`), saldo akhir tepat **Rp 300.000**, serta memicu tepat **1 notifikasi `BUDGET_80`**.
+- **Double-Spend Buku Bersama (`TransaksiService::create`):** Owner + Editor secara serentak membelanjakan masing-masing Rp 700.000 pada buku bersama bersaldo Rp 1.000.000 — tepat **1 transaksi berhasil**, **1 ditolak** (`Saldo buku tabungan tidak mencukupi untuk transaksi ini.`), memicu **2 notifikasi `BUDGET_80`** (masing-masing untuk Owner dan Editor).
+- **Batch Pemasukan Lintas Urutan Paralel (`PemasukanService::batchAdd`):** Dua proses paralel menambah pemasukan ke 2 buku dengan urutan ID terbalik (terproteksi `ksort` + `FOR UPDATE`) — **0 deadlock**, saldo akhir kedua buku tepat terakumulasi (`Rp 750.000` & `Rp 750.000`).
 - **Keamanan Aplikasi:**
   - Tidak ada penggunaan `v-html` pada seluruh template Vue 3 (`resources/js/**/*.vue`).
   - Seluruh form Inertia dan endpoint `/chat/*` berada di dalam grup middleware `web` (`VerifyCsrfToken`) + autentikasi sesi DB.
-  - Berkas foto struk disimpan di storage privat dengan validasi kepemilikan `tb_buku_tabungan.user_id`.
+  - Berkas foto struk disimpan di storage privat dengan validasi akses pemilik & kolaborator (`BookAccessService::canView`).
 
 ---
 
 ## 5. Audit Browser Headless & Responsif (`360×780`, `768×1024`, `1280×800`)
 
-Pengujian otomatis melalui Chrome headless (`CDP`) terhadap server Laravel + bundle produksi `vite build` menghasilkan **15/15 cek lulus (`ALL_BROWSER_QA_PASSED`)**:
-- **Zero Horizontal Overflow (`scrollWidth <= innerWidth`):** Terverifikasi di `360px`, `768px`, dan `1280px` pada Landing `/`, Auth `/app`, seluruh 5 halaman User, Modal Kalender Harian (`#modal-calendar-day`), Modal Transaksi Backdate (`#modal-transaction`), dan seluruh 7 halaman Admin.
+Pengujian otomatis melalui Chrome headless (`CDP`) terhadap server Laravel + bundle produksi `vite build` menghasilkan **19/19 cek lulus (`ALL_BROWSER_QA_PASSED`)**:
+- **Zero Horizontal Overflow (`scrollWidth <= innerWidth`):** Terverifikasi di `360px`, `768px`, dan `1280px` pada Landing `/`, Auth `/app`, seluruh 5 halaman User, Modal Pemasukan 2 Kolom (`#modal-income-batch`), Modal Kolaborasi Buku (`#modal-book-share`), Modal Pratinjau Excel (`#modal-excel-preview` + HTTP `200` `/transactions/export-excel` & `/transactions/export-csv`), Modal Kalender Harian (`#modal-calendar-day`), Modal Transaksi Backdate (`#modal-transaction`), dan seluruh 7 halaman Admin.
 - **Tata Letak Mobile `360×780`:** Bottom Navigation 5 slot memiliki tinggi sentuh `>= 44px`, `#user-chat-widget` posisinya selalu berada di atas FAB `+` tanpa tumpang tindih (`chatAboveFab = true`).
 - **Konsol & Jaringan:** `0` console error / uncaught exception dan `0` respons HTTP >= 500.

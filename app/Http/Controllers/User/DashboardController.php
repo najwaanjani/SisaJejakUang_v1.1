@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Services\BudgetPeriodService;
 use App\Services\DashboardService;
 use App\Services\FinancialHealthService;
+use App\Services\PemasukanService;
 use App\Services\TingkatService;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -19,6 +20,7 @@ class DashboardController extends Controller
         $pdo = $this->pdo();
 
         TingkatService::ensureDefaults($pdo, $uid);
+        PemasukanService::ensureScheduledIncomes($pdo, $uid);
         BudgetPeriodService::ensureForUser($pdo, $uid);
 
         return Inertia::render('User/Dashboard', [

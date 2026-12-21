@@ -45,6 +45,12 @@ final class BukuTabunganService
         $stmt->execute([$userId, $namaBuku, $saldoAwal, $saldoAwal]);
         $newBookId = (int) $pdo->lastInsertId();
 
+        $stmtMember = $pdo->prepare("
+            INSERT IGNORE INTO tb_buku_tabungan_members (buku_tabungan_id, user_id, role)
+            VALUES (?, ?, 'owner')
+        ");
+        $stmtMember->execute([$newBookId, $userId]);
+
         SystemLogger::write($pdo, $actorEmail ?? "user:{$userId}", "Membuat Buku Tabungan: {$namaBuku}");
 
         return [

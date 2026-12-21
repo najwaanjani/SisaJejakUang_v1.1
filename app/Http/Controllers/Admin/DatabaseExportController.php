@@ -26,6 +26,9 @@ class DatabaseExportController extends Controller
         'tb_skor_bulanan',
         'tb_chat_messages',
         'tb_system_logs',
+        'tb_pemasukan',
+        'tb_buku_tabungan_members',
+        'tb_buku_tabungan_invitations',
     ];
 
     public function download(Request $request): StreamedResponse
