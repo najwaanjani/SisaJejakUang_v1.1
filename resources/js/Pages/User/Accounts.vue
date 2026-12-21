@@ -233,7 +233,9 @@ function budgetStyles(b) {
             <article
                 v-for="acc in accounts"
                 :key="acc.id"
-                class="glass-card rounded-3xl p-6 shadow-sm space-y-4"
+                :class="openDropdowns.includes(acc.id) ? 'rounded-t-3xl rounded-b-none shadow-xl !bg-white' : 'rounded-3xl shadow-sm'"
+                :style="openDropdowns.includes(acc.id) ? { zIndex: 25 + openDropdowns.indexOf(acc.id) } : undefined"
+                class="glass-card relative p-6 flex flex-col justify-between gap-4"
             >
                 <div class="flex items-start justify-between gap-3">
                     <div>
@@ -298,10 +300,11 @@ function budgetStyles(b) {
                     </div>
                 </div>
 
-                <!-- Accordion Alokasi Anggaran Bulan Ini -->
+                <!-- Accordion Trigger Alokasi Anggaran Bulan Ini -->
                 <div class="border-t border-slate-100 pt-3">
                     <button
                         type="button"
+                        :aria-expanded="openDropdowns.includes(acc.id)"
                         class="w-full flex items-center justify-between text-xs font-black uppercase tracking-wider text-slate-600 py-1.5"
                         @click="toggleDropdown(acc.id)"
                     >
@@ -311,66 +314,70 @@ function budgetStyles(b) {
                             class="w-4 h-4 transition-transform"
                         />
                     </button>
+                </div>
 
-                    <div v-if="openDropdowns.includes(acc.id)" class="mt-3 space-y-2.5">
-                        <p v-if="!acc.budgets || acc.budgets.length === 0" class="text-xs text-slate-400 italic py-2">
-                            Belum ada anggaran di buku tabungan ini.
-                        </p>
+                <!-- Floating Dropdown Overlay (menimpa box lain tanpa mengubah tinggi box lain) -->
+                <div
+                    v-if="openDropdowns.includes(acc.id)"
+                    class="absolute -inset-x-[1px] top-full -mt-[1px] bg-white rounded-b-3xl border border-t-0 border-slate-200 shadow-2xl px-6 pb-6 pt-2 space-y-2.5 max-h-80 overflow-y-auto chat-scroll"
+                >
+                    <p v-if="!acc.budgets || acc.budgets.length === 0" class="text-xs text-slate-400 italic py-2">
+                        Belum ada anggaran di buku tabungan ini.
+                    </p>
 
-                        <div
-                            v-for="b in acc.budgets"
-                            :key="b.id"
-                            :class="budgetStyles(b).card"
-                            class="rounded-2xl border p-3.5 space-y-2"
-                        >
-                            <div class="flex items-start justify-between gap-2">
-                                <div>
-                                    <div class="flex flex-wrap items-center gap-1.5">
-                                        <span class="font-black text-sm">{{ b.nama_anggaran }}</span>
-                                        <span
-                                            :class="b.tingkat_otomatis
-                                                ? 'bg-slate-200/80 text-slate-500'
-                                                : 'bg-indigo-100 text-indigo-700'"
-                                            class="px-2 py-0.5 rounded-full text-[10px] font-bold"
-                                        >
-                                            {{ b.tingkat_otomatis ? `${b.nama_tingkat || 'Tersier'} (otomatis)` : (b.nama_tingkat || 'Tersier') }}
-                                        </span>
-                                    </div>
-                                    <p :class="budgetStyles(b).badge" class="text-[11px] font-bold mt-0.5">
-                                        Terpakai {{ formatIDR(b.terpakai_bulan_ini) }} dari {{ formatIDR(budgetStyles(b).limit) }}
-                                        <template v-if="Number(b.bawa_sisa || 0) > 0">
-                                            (termasuk rollover +{{ formatIDR(b.bawa_sisa) }})
-                                        </template>
-                                    </p>
-                                </div>
-
-                                <div v-if="canEditBook(acc)" class="flex items-center gap-1 shrink-0">
-                                    <button
-                                        type="button"
-                                        class="p-1.5 rounded-lg hover:bg-white/80"
-                                        title="Edit Anggaran"
-                                        @click="openEditBudget(acc, b)"
+                    <div
+                        v-for="b in acc.budgets"
+                        :key="b.id"
+                        :class="budgetStyles(b).card"
+                        class="rounded-2xl border p-3.5 space-y-2"
+                    >
+                        <div class="flex items-start justify-between gap-2">
+                            <div>
+                                <div class="flex flex-wrap items-center gap-1.5">
+                                    <span class="font-black text-sm">{{ b.nama_anggaran }}</span>
+                                    <span
+                                        :class="b.tingkat_otomatis
+                                            ? 'bg-slate-200/80 text-slate-500'
+                                            : 'bg-indigo-100 text-indigo-700'"
+                                        class="px-2 py-0.5 rounded-full text-[10px] font-bold"
                                     >
-                                        <Pencil class="w-3.5 h-3.5" />
-                                    </button>
-                                    <button
-                                        type="button"
-                                        class="p-1.5 rounded-lg hover:bg-white/80 text-rose-600"
-                                        title="Hapus Anggaran"
-                                        @click="deleteBudget(b)"
-                                    >
-                                        <Trash2 class="w-3.5 h-3.5" />
-                                    </button>
+                                        {{ b.tingkat_otomatis ? `${b.nama_tingkat || 'Tersier'} (otomatis)` : (b.nama_tingkat || 'Tersier') }}
+                                    </span>
                                 </div>
+                                <p :class="budgetStyles(b).badge" class="text-[11px] font-bold mt-0.5">
+                                    Terpakai {{ formatIDR(b.terpakai_bulan_ini) }} dari {{ formatIDR(budgetStyles(b).limit) }}
+                                    <template v-if="Number(b.bawa_sisa || 0) > 0">
+                                        (termasuk rollover +{{ formatIDR(b.bawa_sisa) }})
+                                    </template>
+                                </p>
                             </div>
 
-                            <div class="w-full bg-white/80 h-2 rounded-full overflow-hidden">
-                                <div
-                                    :class="budgetStyles(b).bar"
-                                    class="h-full transition-all duration-300"
-                                    :style="{ width: `${budgetStyles(b).pct}%` }"
-                                />
+                            <div v-if="canEditBook(acc)" class="flex items-center gap-1 shrink-0">
+                                <button
+                                    type="button"
+                                    class="p-1.5 rounded-lg hover:bg-white/80"
+                                    title="Edit Anggaran"
+                                    @click="openEditBudget(acc, b)"
+                                >
+                                    <Pencil class="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                    type="button"
+                                    class="p-1.5 rounded-lg hover:bg-white/80 text-rose-600"
+                                    title="Hapus Anggaran"
+                                    @click="deleteBudget(b)"
+                                >
+                                    <Trash2 class="w-3.5 h-3.5" />
+                                </button>
                             </div>
+                        </div>
+
+                        <div class="w-full bg-white/80 h-2 rounded-full overflow-hidden">
+                            <div
+                                :class="budgetStyles(b).bar"
+                                class="h-full transition-all duration-300"
+                                :style="{ width: `${budgetStyles(b).pct}%` }"
+                            />
                         </div>
                     </div>
                 </div>
