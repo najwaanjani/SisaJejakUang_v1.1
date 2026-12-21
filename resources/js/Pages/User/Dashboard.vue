@@ -1,8 +1,9 @@
 <script setup>
-import { computed, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { Head, Link } from '@inertiajs/vue3';
-import { ArrowUpDown, Image as ImageIcon, Layers, Scale, ShieldCheck, TrendingDown, Wallet } from 'lucide-vue-next';
+import { ArrowUpDown, ChevronDown, Image as ImageIcon, Layers, Scale, ShieldCheck, TrendingDown, Wallet } from 'lucide-vue-next';
 import AppLayout from '../../Layouts/AppLayout.vue';
+import MonthlyExpenseChart from '../../Components/User/MonthlyExpenseChart.vue';
 import ReceiptPreviewModal from '../../Components/ReceiptPreviewModal.vue';
 import { formatDateID, formatIDR, getMonthNameID } from '../../Utils/formatters';
 
@@ -22,6 +23,25 @@ const props = defineProps({
 const sortKey = ref('date');
 const sortOrder = ref('desc');
 const activeReceiptTrx = ref(null);
+const showInsights = ref(true);
+const showComposition = ref(true);
+
+onMounted(() => {
+    const savedInsights = localStorage.getItem('ssju_dash_show_insights');
+    if (savedInsights === '0') showInsights.value = false;
+    const savedComp = localStorage.getItem('ssju_dash_show_comp');
+    if (savedComp === '0') showComposition.value = false;
+});
+
+function toggleInsights() {
+    showInsights.value = !showInsights.value;
+    localStorage.setItem('ssju_dash_show_insights', showInsights.value ? '1' : '0');
+}
+
+function toggleComposition() {
+    showComposition.value = !showComposition.value;
+    localStorage.setItem('ssju_dash_show_comp', showComposition.value ? '1' : '0');
+}
 
 const indicatorDefs = [
     { key: 'saldo', label: 'Ketahanan Saldo (35%)' },
@@ -171,87 +191,133 @@ function indicatorStrength(val) {
                 </div>
             </div>
 
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 pt-3 border-t border-slate-100">
-                <div v-if="topPenalties.length > 0" class="rounded-2xl bg-rose-50/70 border border-rose-100 p-4">
-                    <p class="text-[11px] font-black text-rose-700 uppercase tracking-wider mb-2">
-                        Penyebab Skor Turun
-                    </p>
-                    <ul class="space-y-1.5 text-xs text-slate-700">
-                        <li v-for="(p, idx) in topPenalties" :key="idx" class="flex justify-between items-center gap-2">
-                            <span>
-                                {{ p.sumber }}
-                                <span class="text-[11px] text-slate-400">({{ p.jenis }})</span>
-                            </span>
-                            <span class="font-black text-rose-600 shrink-0">-{{ p.poin_hilang }} poin</span>
-                        </li>
-                    </ul>
-                </div>
+            <div v-if="topPenalties.length > 0 || topRecommendations.length > 0" class="pt-3 border-t border-slate-100 space-y-3">
+                <button
+                    type="button"
+                    :aria-expanded="showInsights"
+                    class="w-full min-h-[44px] flex items-center justify-between gap-2 text-left rounded-2xl px-3 py-2 bg-slate-50 hover:bg-slate-100 transition-colors"
+                    @click="toggleInsights"
+                >
+                    <div>
+                        <span class="text-xs font-black text-slate-700 block">
+                            Analisis Skor & Rekomendasi Prioritas
+                        </span>
+                        <span v-if="!showInsights" class="text-[11px] text-slate-500 font-semibold">
+                            {{ topPenalties.length }} penyebab skor turun · {{ topRecommendations.length }} rekomendasi — klik untuk buka
+                        </span>
+                    </div>
+                    <ChevronDown
+                        :class="showInsights ? 'rotate-180' : ''"
+                        class="w-4 h-4 text-slate-500 shrink-0 transition-transform duration-200"
+                    />
+                </button>
 
-                <div v-if="topRecommendations.length > 0" :class="topPenalties.length === 0 ? 'md:col-span-2' : ''" class="rounded-2xl bg-indigo-50/70 border border-indigo-100 p-4">
-                    <p class="text-[11px] font-black text-indigo-700 uppercase tracking-wider mb-2">
-                        Rekomendasi Prioritas
-                    </p>
-                    <ul class="space-y-1.5 text-xs text-slate-700">
-                        <li v-for="(rec, idx) in topRecommendations" :key="idx" class="flex items-start gap-2">
-                            <span class="text-indigo-500 font-black mt-0.5">•</span>
-                            <span>{{ rec }}</span>
-                        </li>
-                    </ul>
+                <div v-show="showInsights" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div v-if="topPenalties.length > 0" class="rounded-2xl bg-rose-50/70 border border-rose-100 p-4">
+                        <p class="text-[11px] font-black text-rose-700 uppercase tracking-wider mb-2">
+                            Penyebab Skor Turun
+                        </p>
+                        <ul class="space-y-1.5 text-xs text-slate-700">
+                            <li v-for="(p, idx) in topPenalties" :key="idx" class="flex justify-between items-center gap-2">
+                                <span>
+                                    {{ p.sumber }}
+                                    <span class="text-[11px] text-slate-400">({{ p.jenis }})</span>
+                                </span>
+                                <span class="font-black text-rose-600 shrink-0">-{{ p.poin_hilang }} poin</span>
+                            </li>
+                        </ul>
+                    </div>
+
+                    <div v-if="topRecommendations.length > 0" :class="topPenalties.length === 0 ? 'md:col-span-2' : ''" class="rounded-2xl bg-indigo-50/70 border border-indigo-100 p-4">
+                        <p class="text-[11px] font-black text-indigo-700 uppercase tracking-wider mb-2">
+                            Rekomendasi Prioritas
+                        </p>
+                        <ul class="space-y-1.5 text-xs text-slate-700">
+                            <li v-for="(rec, idx) in topRecommendations" :key="idx" class="flex items-start gap-2">
+                                <span class="text-indigo-500 font-black mt-0.5">•</span>
+                                <span>{{ rec }}</span>
+                            </li>
+                        </ul>
+                    </div>
                 </div>
             </div>
         </section>
 
-        <!-- Komposisi Pengeluaran 30 Hari (Full-Width, tanpa Grafik 7 Hari User) -->
+        <!-- Komposisi Pengeluaran 30 Hari (Full-Width, Collapsible) -->
         <section class="glass-card rounded-3xl p-6 shadow-sm space-y-3">
-            <div class="flex items-center justify-between">
+            <button
+                type="button"
+                :aria-expanded="showComposition"
+                class="w-full min-h-[44px] flex items-center justify-between gap-3 text-left"
+                @click="toggleComposition"
+            >
                 <div>
                     <h2 class="text-base font-black text-slate-800">Komposisi Pengeluaran 30 Hari per Tingkat</h2>
-                    <p class="text-xs text-slate-500">Distribusi aktual terhadap batas porsi tiap tingkat anggaran.</p>
+                    <p class="text-xs text-slate-500">
+                        {{ showComposition ? 'Distribusi aktual terhadap batas porsi tiap tingkat anggaran.' : `Total 30 hari: ${formatIDR(totalCompositionSpent)} — klik untuk rincian` }}
+                    </p>
                 </div>
-            </div>
+                <ChevronDown
+                    :class="showComposition ? 'rotate-180' : ''"
+                    class="w-5 h-5 text-slate-500 shrink-0 transition-transform duration-200"
+                />
+            </button>
 
-            <div v-if="compositionList.length === 0 || totalCompositionSpent <= 0" class="text-xs text-slate-400 italic py-4">
-                Belum ada pengeluaran dalam 30 hari terakhir.
-            </div>
-            <template v-else>
-                <div class="w-full h-4 rounded-full overflow-hidden flex bg-slate-100">
-                    <template v-for="(k, idx) in compositionList" :key="k.tingkat_id || idx">
-                        <div
-                            v-if="Number(k.porsi) > 0"
-                            :class="tierPalette[idx % tierPalette.length]"
-                            class="h-full transition-all duration-500"
-                            :style="{ width: `${k.porsi}%` }"
-                            :title="`${k.nama || k.tingkat}: ${k.porsi}%`"
-                        />
-                    </template>
+            <div v-show="showComposition" class="space-y-3 pt-1">
+                <div v-if="compositionList.length === 0 || totalCompositionSpent <= 0" class="text-xs text-slate-400 italic py-4">
+                    Belum ada pengeluaran dalam 30 hari terakhir.
                 </div>
-
-                <div class="space-y-1.5 pt-2">
-                    <div
-                        v-for="(k, idx) in compositionList"
-                        :key="`leg-${k.tingkat_id || idx}`"
-                        class="flex flex-wrap items-center justify-between gap-2 text-xs py-1"
-                    >
-                        <span class="flex items-center gap-2 font-bold text-slate-700">
-                            <span :class="tierPalette[idx % tierPalette.length]" class="w-2.5 h-2.5 rounded-full" />
-                            <span>{{ k.nama || k.tingkat }}</span>
-                            <span
-                                v-if="k.batas_porsi !== null && Number(k.porsi) > Number(k.batas_porsi)"
-                                class="bg-rose-50 text-rose-600 border border-rose-200 text-[10px] font-black px-2 py-0.5 rounded-full"
-                            >
-                                Melebihi batas {{ k.batas_porsi }}%
-                            </span>
-                            <span v-else-if="k.batas_porsi !== null" class="text-[11px] text-slate-400 font-semibold">
-                                (maks {{ k.batas_porsi }}%)
-                            </span>
-                        </span>
-                        <span class="font-black text-slate-800">
-                            {{ k.porsi }}%
-                            <span class="text-slate-400 font-semibold">({{ formatIDR(k.spent) }})</span>
-                        </span>
+                <template v-else>
+                    <div class="w-full h-4 rounded-full overflow-hidden flex bg-slate-100">
+                        <template v-for="(k, idx) in compositionList" :key="k.tingkat_id || idx">
+                            <div
+                                v-if="Number(k.porsi) > 0"
+                                :class="tierPalette[idx % tierPalette.length]"
+                                class="h-full transition-all duration-500"
+                                :style="{ width: `${k.porsi}%` }"
+                                :title="`${k.nama || k.tingkat}: ${k.porsi}%`"
+                            />
+                        </template>
                     </div>
-                </div>
-            </template>
+
+                    <div class="space-y-1.5 pt-2">
+                        <div
+                            v-for="(k, idx) in compositionList"
+                            :key="`leg-${k.tingkat_id || idx}`"
+                            class="flex flex-wrap items-center justify-between gap-2 text-xs py-1"
+                        >
+                            <span class="flex items-center gap-2 font-bold text-slate-700">
+                                <span :class="tierPalette[idx % tierPalette.length]" class="w-2.5 h-2.5 rounded-full" />
+                                <span>{{ k.nama || k.tingkat }}</span>
+                                <span
+                                    v-if="k.batas_porsi !== null && Number(k.porsi) > Number(k.batas_porsi)"
+                                    class="bg-rose-50 text-rose-600 border border-rose-200 text-[10px] font-black px-2 py-0.5 rounded-full"
+                                >
+                                    Melebihi batas {{ k.batas_porsi }}%
+                                </span>
+                                <span v-else-if="k.batas_porsi !== null" class="text-[11px] text-slate-400 font-semibold">
+                                    (maks {{ k.batas_porsi }}%)
+                                </span>
+                            </span>
+                            <span class="font-black text-slate-800">
+                                {{ k.porsi }}%
+                                <span class="text-slate-400 font-semibold">({{ formatIDR(k.spent) }})</span>
+                            </span>
+                        </div>
+                    </div>
+                </template>
+            </div>
+        </section>
+
+        <!-- Grafik Pengeluaran Harian Bulan Berjalan (Sumbu X = Hari Bulan Ini, Sumbu Y = Pengeluaran) -->
+        <section class="glass-card rounded-3xl p-6 shadow-sm space-y-3">
+            <div>
+                <h2 class="text-base font-black text-slate-800">Grafik Pengeluaran Bulanan</h2>
+                <p class="text-xs text-slate-500">
+                    Tren pengeluaran per tanggal sepanjang bulan {{ getMonthNameID(overview.monthly_daily_trend?.periode || health.periode) }}.
+                </p>
+            </div>
+            <MonthlyExpenseChart :trend="overview.monthly_daily_trend" />
         </section>
 
         <!-- 4 Kartu Statistik -->

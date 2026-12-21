@@ -157,4 +157,77 @@ final class SkorBulananService
         }
         return $fallbackMonth;
     }
+
+    /**
+     * Mengembalikan rekapan skor bulanan selama 1 tahun (Januari - Desember) untuk kartu Your Money Trail.
+     *
+     * @return array<string,mixed>
+     */
+    public static function yearlyRecap(PDO $pdo, int $userId, int $year): array
+    {
+        $monthNames = [
+            1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April',
+            5 => 'Mei', 6 => 'Juni', 7 => 'Juli', 8 => 'Agustus',
+            9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember',
+        ];
+
+        $stmtYears = $pdo->prepare("
+            SELECT DISTINCT CAST(SUBSTRING(periode, 1, 4) AS UNSIGNED) AS yr
+            FROM tb_skor_bulanan
+            WHERE user_id = ?
+            ORDER BY yr DESC
+        ");
+        $stmtYears->execute([$userId]);
+        $years = array_map('intval', $stmtYears->fetchAll(PDO::FETCH_COLUMN));
+        $currentYear = (int) date('Y');
+        if (!in_array($currentYear, $years, true)) {
+            $years[] = $currentYear;
+            rsort($years);
+        }
+        if (!in_array($year, $years, true)) {
+            $years[] = $year;
+            rsort($years);
+        }
+
+        $prefix = sprintf('%04d-', $year);
+        $stmt = $pdo->prepare("
+            SELECT periode, skor, status, keyakinan
+            FROM tb_skor_bulanan
+            WHERE user_id = ? AND periode LIKE ?
+            ORDER BY periode ASC
+        ");
+        $stmt->execute([$userId, $prefix . '%']);
+        $byPeriod = [];
+        foreach ($stmt->fetchAll() as $r) {
+            $byPeriod[(string) $r['periode']] = $r;
+        }
+
+        $months = [];
+        $validScores = [];
+        foreach ($monthNames as $m => $name) {
+            $key = sprintf('%04d-%02d', $year, $m);
+            $row = $byPeriod[$key] ?? null;
+            $score = ($row && $row['skor'] !== null) ? (int) $row['skor'] : null;
+            if ($score !== null) {
+                $validScores[] = $score;
+            }
+            $months[] = [
+                'month' => $m,
+                'periode' => $key,
+                'name' => $name,
+                'score' => $score,
+                'status' => $score !== null ? (string) $row['status'] : null,
+                'keyakinan' => ($row && $row['keyakinan'] !== null) ? (string) $row['keyakinan'] : null,
+                'label' => $score !== null ? (string) $score : 'Belum ada nilai',
+            ];
+        }
+
+        return [
+            'year' => $year,
+            'available_years' => array_values(array_unique($years)),
+            'recorded_count' => count($validScores),
+            'average_score' => count($validScores) > 0 ? (int) round(array_sum($validScores) / count($validScores)) : null,
+            'months' => $months,
+        ];
+    }
 }

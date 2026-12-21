@@ -3,6 +3,7 @@ import { computed, onUnmounted, ref, watch } from 'vue';
 import { useForm } from '@inertiajs/vue3';
 import { AlertTriangle, Upload, X } from 'lucide-vue-next';
 import { formatIDR, formatIDRInputDigits, parseIDRInput, todayJakartaYmd } from '../../Utils/formatters';
+import { compressReceiptImage, formatBytesCompact } from '../../Utils/imageCompression';
 
 const props = defineProps({
     open: Boolean,
@@ -44,6 +45,8 @@ const form = useForm({
 const displayNominal = ref('');
 const clientFileError = ref('');
 const previewUrl = ref('');
+const compressionNote = ref('');
+const compressingFile = ref(false);
 
 function clearPreviewUrl() {
     if (previewUrl.value) {
@@ -85,11 +88,13 @@ watch(
         if (!isOpen) {
             clearPreviewUrl();
             clientFileError.value = '';
+            compressionNote.value = '';
             return;
         }
         form.clearErrors();
         clearPreviewUrl();
         clientFileError.value = '';
+        compressionNote.value = '';
         form.bukti_pengeluaran = null;
         form.hapus_bukti = false;
 
@@ -149,24 +154,41 @@ function onNominalInput(e) {
     displayNominal.value = e.target.value === '' ? '' : formatIDRInputDigits(parsed);
 }
 
-function onFileChange(e) {
+async function onFileChange(e) {
     clientFileError.value = '';
-    const file = e.target.files?.[0] || null;
+    compressionNote.value = '';
+    const rawFile = e.target.files?.[0] || null;
     clearPreviewUrl();
 
-    if (!file) {
+    if (!rawFile) {
         form.bukti_pengeluaran = null;
         return;
     }
-    if (file.size > 2 * 1024 * 1024) {
-        clientFileError.value = 'Ukuran file struk maksimal 2 MB.';
+    if (rawFile.size > 10 * 1024 * 1024) {
+        clientFileError.value = 'Ukuran file mentah maksimal 10 MB.';
         form.bukti_pengeluaran = null;
         e.target.value = '';
         return;
     }
-    form.bukti_pengeluaran = file;
-    form.hapus_bukti = false;
-    previewUrl.value = URL.createObjectURL(file);
+
+    compressingFile.value = true;
+    try {
+        const result = await compressReceiptImage(rawFile, { maxDimension: 1280, quality: 0.78 });
+        if (result.finalSize > 2 * 1024 * 1024) {
+            clientFileError.value = 'Ukuran file struk setelah kompresi masih melebihi 2 MB.';
+            form.bukti_pengeluaran = null;
+            e.target.value = '';
+            return;
+        }
+        form.bukti_pengeluaran = result.file;
+        form.hapus_bukti = false;
+        previewUrl.value = URL.createObjectURL(result.file);
+        compressionNote.value = result.compressed
+            ? `Dikompresi: ${formatBytesCompact(result.originalSize)} → ${formatBytesCompact(result.finalSize)}`
+            : `Ukuran: ${formatBytesCompact(result.finalSize)}`;
+    } finally {
+        compressingFile.value = false;
+    }
 }
 
 function submit() {
@@ -403,11 +425,11 @@ function submit() {
                 <!-- Upload Struk -->
                 <div class="space-y-2">
                     <label class="block text-xs font-black uppercase tracking-wider text-slate-500">
-                        Foto Struk (Opsional, maks. 2 MB)
+                        Foto Struk (Opsional, otomatis dikompresi maks. 2 MB)
                     </label>
                     <label class="flex items-center justify-center gap-2 px-4 py-3 rounded-2xl border-2 border-dashed border-slate-200 hover:border-indigo-400 cursor-pointer text-xs font-bold text-slate-600 bg-slate-50">
                         <Upload class="w-4 h-4 text-indigo-600" />
-                        <span>{{ form.bukti_pengeluaran ? form.bukti_pengeluaran.name : 'Pilih Foto Struk dari Perangkat' }}</span>
+                        <span>{{ compressingFile ? 'Mengompresi gambar...' : (form.bukti_pengeluaran ? form.bukti_pengeluaran.name : 'Pilih Foto Struk dari Perangkat') }}</span>
                         <input type="file" accept="image/*" class="hidden" @change="onFileChange" />
                     </label>
 
@@ -415,8 +437,11 @@ function submit() {
                         {{ clientFileError || form.errors.bukti_pengeluaran }}
                     </p>
 
-                    <div v-if="previewUrl" class="rounded-2xl border border-slate-200 p-2 bg-slate-50 flex justify-center">
-                        <img :src="previewUrl" alt="Pratinjau Struk" class="max-h-36 object-contain rounded-xl" />
+                    <div v-if="previewUrl" class="rounded-2xl border border-slate-200 p-2 bg-slate-50 space-y-1.5 text-center">
+                        <img :src="previewUrl" alt="Pratinjau Struk" class="max-h-36 mx-auto object-contain rounded-xl" />
+                        <p v-if="compressionNote" class="text-[11px] font-bold text-emerald-700">
+                            {{ compressionNote }}
+                        </p>
                     </div>
 
                     <label
@@ -442,7 +467,7 @@ function submit() {
                     </button>
                     <button
                         type="submit"
-                        :disabled="form.processing || accounts.length === 0 || Boolean(clientFileError)"
+                        :disabled="form.processing || compressingFile || accounts.length === 0 || Boolean(clientFileError)"
                         class="px-5 py-2.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-black shadow-sm"
                     >
                         {{ form.processing ? 'Menyimpan...' : (isEditing ? 'Simpan Perubahan' : 'Catat Transaksi') }}

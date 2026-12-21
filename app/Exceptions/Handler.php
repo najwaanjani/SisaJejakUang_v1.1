@@ -54,6 +54,6 @@ class Handler extends ExceptionHandler
     protected function shouldReturnJson($request, Throwable $e)
     {
         return parent::shouldReturnJson($request, $e)
-            || $request->is('chat/*', 'transactions/search', 'admin/users/*/summary');
+            || $request->is('chat/*', 'transactions/search', 'transactions/score-recap', 'admin/users/*/summary');
     }
 }

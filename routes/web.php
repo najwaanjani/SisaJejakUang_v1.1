@@ -54,6 +54,7 @@ Route::middleware('auth')->group(function () {
     Route::put('/transactions/{transaksi}', [TransactionController::class, 'update'])->whereNumber('transaksi')->name('transactions.update');
     Route::delete('/transactions/{transaksi}', [TransactionController::class, 'destroy'])->whereNumber('transaksi')->name('transactions.destroy');
     Route::get('/transactions/search', [TransactionController::class, 'search'])->name('transactions.search');
+    Route::get('/transactions/score-recap', [TransactionController::class, 'scoreRecap'])->name('transactions.score_recap');
     Route::get('/transactions/{transaksi}/receipt', [TransactionController::class, 'receipt'])->whereNumber('transaksi')->name('transactions.receipt');
 
     Route::post('/categories', [CustomCategoryController::class, 'store'])->name('categories.store');

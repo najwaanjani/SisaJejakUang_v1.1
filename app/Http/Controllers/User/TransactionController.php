@@ -8,6 +8,7 @@ use App\Models\Kategori;
 use App\Models\Transaksi;
 use App\Services\BudgetPeriodService;
 use App\Services\DailyExpenseService;
+use App\Services\SkorBulananService;
 use App\Services\TingkatService;
 use App\Services\TransaksiService;
 use Illuminate\Http\JsonResponse;
@@ -82,10 +83,16 @@ class TransactionController extends Controller
     {
         $uid = (int) $request->user()->id;
         $actor = $this->actor($request);
+        $oldBukti = $transaksi->bukti_pengeluaran ? trim((string) $transaksi->bukti_pengeluaran) : null;
         $payload = $this->prepareTransactionPayload($request);
+        $replacingOrRemoving = array_key_exists('bukti_pengeluaran', $payload);
 
-        return $this->runMutation(function () use ($transaksi, $uid, $payload, $actor) {
+        return $this->runMutation(function () use ($transaksi, $uid, $payload, $actor, $oldBukti, $replacingOrRemoving) {
             $res = TransaksiService::update($this->pdo(), $uid, (int) $transaksi->id, $payload, $actor);
+
+            if ($replacingOrRemoving && $oldBukti !== null && $oldBukti !== ($payload['bukti_pengeluaran'] ?? null)) {
+                $this->deleteReceiptFile($oldBukti);
+            }
 
             $redirect = back()->with('success', 'Transaksi berhasil diperbarui.');
             if (!empty($res['new_notifications'])) {
@@ -99,9 +106,13 @@ class TransactionController extends Controller
     {
         $uid = (int) $request->user()->id;
         $actor = $this->actor($request);
+        $oldBukti = $transaksi->bukti_pengeluaran ? trim((string) $transaksi->bukti_pengeluaran) : null;
 
-        return $this->runMutation(function () use ($transaksi, $uid, $actor) {
+        return $this->runMutation(function () use ($transaksi, $uid, $actor, $oldBukti) {
             TransaksiService::delete($this->pdo(), $uid, (int) $transaksi->id, $actor);
+            if ($oldBukti !== null) {
+                $this->deleteReceiptFile($oldBukti);
+            }
         }, 'Transaksi berhasil dihapus dan saldo tabungan telah dipulihkan.', 'info');
     }
 
@@ -109,6 +120,22 @@ class TransactionController extends Controller
     {
         $q = (string) $request->query('q', '');
         $data = DailyExpenseService::search($this->pdo(), (int) $request->user()->id, $q);
+
+        return response()->json([
+            'status' => 'success',
+            'data' => $data,
+        ]);
+    }
+
+    public function scoreRecap(Request $request): JsonResponse
+    {
+        $rawYear = $request->query('year');
+        $year = is_numeric($rawYear) ? (int) $rawYear : (int) date('Y');
+        if ($year < 2000 || $year > 2100) {
+            $year = (int) date('Y');
+        }
+
+        $data = SkorBulananService::yearlyRecap($this->pdo(), (int) $request->user()->id, $year);
 
         return response()->json([
             'status' => 'success',
@@ -153,9 +180,13 @@ class TransactionController extends Controller
         $validated = $request->validated();
         unset($validated['hapus_bukti']);
 
+        $uid = (int) $request->user()->id;
+        $month = substr((string) ($validated['tanggal_transaksi'] ?? date('Y-m-d')), 0, 7);
+        $targetFolder = "private/receipts/{$uid}/{$month}";
+
         $file = $request->file('bukti_pengeluaran');
         if ($file instanceof UploadedFile) {
-            $validated['bukti_pengeluaran'] = Storage::disk('local')->putFile('private/receipts', $file);
+            $validated['bukti_pengeluaran'] = Storage::disk('local')->putFile($targetFolder, $file);
             return $validated;
         }
 
@@ -165,9 +196,15 @@ class TransactionController extends Controller
         }
 
         $raw = $validated['bukti_pengeluaran'] ?? null;
-        if (is_string($raw) && str_starts_with(trim($raw), 'data:')) {
-            $validated['bukti_pengeluaran'] = TransaksiService::saveReceipt($raw, storage_path('app/private'));
-            return $validated;
+        if (is_string($raw) && preg_match('/^data:([^;]+);base64,(.*)$/', trim($raw), $matches)) {
+            $decoded = base64_decode($matches[2], true);
+            if ($decoded !== false) {
+                $ext = str_contains($matches[1], 'svg') ? 'svg' : (str_contains($matches[1], 'jpeg') || str_contains($matches[1], 'jpg') ? 'jpg' : 'png');
+                $filename = $targetFolder . '/' . md5(microtime(true) . ':' . random_int(1, 999999)) . '.' . $ext;
+                Storage::disk('local')->put($filename, $decoded);
+                $validated['bukti_pengeluaran'] = $filename;
+                return $validated;
+            }
         }
 
         if ($raw === null || trim((string) $raw) === '') {
@@ -175,6 +212,32 @@ class TransactionController extends Controller
         }
 
         return $validated;
+    }
+
+    /**
+     * Menghapus berkas struk fisik dari storage privat maupun fallback public/uploads secara aman.
+     */
+    private function deleteReceiptFile(string $relativePath): void
+    {
+        $clean = ltrim(str_replace('\\', '/', trim($relativePath)), '/');
+        if ($clean === '' || str_starts_with($clean, 'data:') || str_contains($clean, '..')) {
+            return;
+        }
+
+        if (Storage::disk('local')->exists($clean)) {
+            Storage::disk('local')->delete($clean);
+        }
+
+        $privateNested = 'private/' . $clean;
+        if (Storage::disk('local')->exists($privateNested)) {
+            Storage::disk('local')->delete($privateNested);
+        }
+
+        $publicCandidate = realpath(public_path($clean));
+        $publicRoot = realpath(public_path('uploads'));
+        if ($publicCandidate !== false && $publicRoot !== false && str_starts_with($publicCandidate, $publicRoot) && is_file($publicCandidate)) {
+            @unlink($publicCandidate);
+        }
     }
 
     /**

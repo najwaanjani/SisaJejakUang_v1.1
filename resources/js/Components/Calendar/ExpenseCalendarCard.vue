@@ -138,6 +138,7 @@ const calendarCells = computed(() => {
         const level = Number(info?.level || 0);
         const isToday = dateStr === todayStr;
         const isFuture = dateStr > todayStr;
+        const isRedDate = new Date(`${dateStr}T00:00:00`).getDay() === 0;
 
         const levelCls =
             level === 4
@@ -148,7 +149,9 @@ const calendarCells = computed(() => {
                     ? 'bg-indigo-100/80 border-indigo-200 hover:border-indigo-400'
                     : level === 1
                       ? 'bg-indigo-50/60 border-indigo-100 hover:border-indigo-300'
-                      : 'bg-white border-slate-100 hover:border-indigo-200';
+                      : isRedDate
+                        ? 'bg-rose-50/40 border-rose-100 hover:border-rose-300'
+                        : 'bg-white border-slate-100 hover:border-indigo-200';
 
         cells.push({
             empty: false,
@@ -158,6 +161,7 @@ const calendarCells = computed(() => {
             info,
             isToday,
             isFuture,
+            isRedDate,
             levelCls,
         });
     }
@@ -285,7 +289,7 @@ const hariTerborosText = computed(() => {
                 <div>Kam</div>
                 <div>Jum</div>
                 <div>Sab</div>
-                <div>Min</div>
+                <div class="text-rose-600">Min</div>
             </div>
 
             <div class="grid grid-cols-7 gap-1.5">
@@ -304,7 +308,10 @@ const hariTerborosText = computed(() => {
                         @click="!cell.isFuture && emit('open-day', cell.dateStr)"
                     >
                         <div class="flex items-center justify-between gap-1 w-full">
-                            <span :class="cell.isToday ? 'text-indigo-700' : 'text-slate-700'" class="text-[11px] md:text-xs font-black">
+                            <span
+                                :class="cell.isToday ? 'text-indigo-700' : (cell.isRedDate ? 'text-rose-600' : 'text-slate-700')"
+                                class="text-[11px] md:text-xs font-black"
+                            >
                                 {{ cell.dayNum }}
                             </span>
                             <span v-if="cell.info" class="hidden sm:inline text-[10px] font-bold text-slate-400">
