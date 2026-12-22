@@ -34,40 +34,40 @@ final class SkorBulananService
         $tz = new DateTimeZone('Asia/Jakarta');
 
         $currentMonthStart = new DateTimeImmutable($today->format('Y-m-01'), $tz);
+        $currentMonthStartStr = $currentMonthStart->format('Y-m-d');
         $prevMonthEnd = $currentMonthStart->modify('-1 day');
         $endKey = BudgetPeriod::periodKey($prevMonthEnd);
 
-        $fiturMulai = self::fiturMulai($today->format('Y-m'));
-
-        $stmtMinBook = $pdo->prepare("
-            SELECT MIN(DATE_FORMAT(created_at, '%Y-%m'))
-            FROM tb_buku_tabungan
-            WHERE user_id = ?
+        $bookCond = BookAccessService::accessSqlCondition('b');
+        $stmtMinTrx = $pdo->prepare("
+            SELECT MIN(DATE_FORMAT(t.tanggal_transaksi, '%Y-%m'))
+            FROM tb_transaksi t
+            JOIN tb_buku_tabungan b ON t.buku_tabungan_id = b.id
+            WHERE ({$bookCond})
+              AND t.tanggal_transaksi < ?
         ");
-        $stmtMinBook->execute([$userId]);
-        $minBookPeriode = $stmtMinBook->fetchColumn();
+        $stmtMinTrx->execute([$userId, $userId, $currentMonthStartStr]);
+        $startKey = $stmtMinTrx->fetchColumn();
 
-        if ($minBookPeriode === false || $minBookPeriode === null) {
-            $stmtUser = $pdo->prepare("SELECT DATE_FORMAT(created_at, '%Y-%m') FROM tb_user WHERE id = ?");
-            $stmtUser->execute([$userId]);
-            $minBookPeriode = $stmtUser->fetchColumn();
-        }
-
-        if ($minBookPeriode === false || $minBookPeriode === null) {
+        if ($startKey === false || $startKey === null || (string) $startKey > $endKey) {
             return;
         }
 
-        $startKey = max($fiturMulai, (string) $minBookPeriode);
-        if ($startKey > $endKey) {
-            return;
-        }
-
-        $months = BudgetPeriod::monthsBetween($startKey, $endKey);
+        $months = BudgetPeriod::monthsBetween((string) $startKey, $endKey);
         if ($months === []) {
             return;
         }
 
         $stmtCheck = $pdo->prepare("SELECT 1 FROM tb_skor_bulanan WHERE user_id = ? AND periode = ? LIMIT 1");
+        $stmtHasMonthTrx = $pdo->prepare("
+            SELECT 1
+            FROM tb_transaksi t
+            JOIN tb_buku_tabungan b ON t.buku_tabungan_id = b.id
+            WHERE ({$bookCond})
+              AND t.tanggal_transaksi >= ?
+              AND t.tanggal_transaksi < ?
+            LIMIT 1
+        ");
         $stmtInsert = $pdo->prepare("
             INSERT IGNORE INTO tb_skor_bulanan (user_id, periode, skor, status, keyakinan, rincian)
             VALUES (?, ?, ?, ?, ?, ?)
@@ -76,6 +76,14 @@ final class SkorBulananService
         foreach ($months as $periode) {
             $stmtCheck->execute([$userId, $periode]);
             if ($stmtCheck->fetchColumn() !== false) {
+                continue;
+            }
+
+            $monthStartDt = new DateTimeImmutable($periode . '-01', $tz);
+            $monthStartStr = $monthStartDt->format('Y-m-d');
+            $nextMonthStartStr = $monthStartDt->modify('+1 month')->format('Y-m-d');
+            $stmtHasMonthTrx->execute([$userId, $userId, $monthStartStr, $nextMonthStartStr]);
+            if ($stmtHasMonthTrx->fetchColumn() === false) {
                 continue;
             }
 

@@ -114,7 +114,7 @@ digraph BackendStructure {
         style=rounded; color="#475569"; fillcolor="#F8FAFC";
         req_all [label="app/Http/Requests/\nAuth/ (Login, Register, UpdateProfile)\nUser/ (StoreAccount, UpdateAccount,\nStoreBatchIncome, StoreBookShareInvite,\nStoreBudget, UpdateBudget,\nSaveTier, SaveTransaction)\nChatSendRequest, StoreCategoryRequest", fillcolor="#FFFFFF", color="#94A3B8"];
         mid_all [label="app/Http/Middleware/\nEnsureAdmin.php, EnsureSuperAdmin.php,\nHandleInertiaRequests.php, Authenticate.php,\nVerifyCsrfToken.php (+6 middleware Laravel)", fillcolor="#FFFFFF", color="#94A3B8"];
-        con_all [label="app/Console/Kernel.php\nMigrateLegacyReceipts.php\napp/Exceptions/Handler.php\napp/Providers/ (5 Provider)", fillcolor="#FFFFFF", color="#94A3B8"];
+        con_all [label="app/Console/Kernel.php\nBackfillMonthlyScores.php\nMigrateLegacyReceipts.php\napp/Exceptions/Handler.php\napp/Providers/ (5 Provider)", fillcolor="#FFFFFF", color="#94A3B8"];
     }
 
     app_root -> {dom_bp svc_adm mod_core ctl_base req_all};

@@ -195,7 +195,7 @@ final class P3FeatureCoverageTest extends TestCase
         $febLeap = DailyExpenseService::month($this->pdo, $u1, '2024-02', $today);
         $this->assertSame(29, $febLeap['hari_dalam_bulan']);
         $this->assertFalse($febLeap['skor_bulan']['tersedia']);
-        $this->assertSame('sebelum_fitur', $febLeap['skor_bulan']['alasan']);
+        $this->assertSame('tanpa_data', $febLeap['skor_bulan']['alasan']);
         $febNormal = DailyExpenseService::month($this->pdo, $u1, '2025-02', $today);
         $this->assertSame(28, $febNormal['hari_dalam_bulan']);
 

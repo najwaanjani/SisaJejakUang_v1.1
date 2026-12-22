@@ -20,9 +20,9 @@ npm.cmd run build
 
 | Metrik | Hasil Aktual | Target |
 |---|---|---|
-| Total Suite Test (`artisan test`) | **86 passed (Unit, Integration & Feature)** | Lulus 100% |
-| Status Eksekusi | **OK (86 passed, 0 Gagal/Error/Skip)** | 100% Lulus |
-| Build Produksi Vite (`npm.cmd run build`) | **Sukses (1.927 modul)** | 0 Error |
+| Total Suite Test (`artisan test`) | **88 passed (Unit, Integration & Feature)** | Lulus 100% |
+| Status Eksekusi | **OK (88 passed, 0 Gagal/Error/Skip)** | 100% Lulus |
+| Build Produksi Vite (`npm.cmd run build`) | **Sukses (1.930 modul)** | 0 Error |
 
 ### Rincian Line Coverage per Kelas
 

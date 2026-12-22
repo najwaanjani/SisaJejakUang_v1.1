@@ -136,22 +136,17 @@ final class DailyExpenseService
 
         $skorBulan = null;
         if ($bulanLampau) {
-            $fiturMulai = SkorBulananService::fiturMulai($currentKey);
-            if ($periode < $fiturMulai) {
-                $skorBulan = ['tersedia' => false, 'alasan' => 'sebelum_fitur'];
+            $snap = SkorBulananService::get($pdo, $userId, $periode);
+            if ($snap === null || $snap['score'] === null) {
+                $skorBulan = ['tersedia' => false, 'alasan' => 'tanpa_data'];
             } else {
-                $snap = SkorBulananService::get($pdo, $userId, $periode);
-                if ($snap === null || $snap['score'] === null) {
-                    $skorBulan = ['tersedia' => false, 'alasan' => 'tanpa_data'];
-                } else {
-                    $skorBulan = [
-                        'tersedia'  => true,
-                        'skor'      => $snap['score'],
-                        'status'    => $snap['status'],
-                        'keyakinan' => $snap['keyakinan'],
-                        'rincian'   => $snap['rincian'],
-                    ];
-                }
+                $skorBulan = [
+                    'tersedia'  => true,
+                    'skor'      => $snap['score'],
+                    'status'    => $snap['status'],
+                    'keyakinan' => $snap['keyakinan'],
+                    'rincian'   => $snap['rincian'],
+                ];
             }
         }
 

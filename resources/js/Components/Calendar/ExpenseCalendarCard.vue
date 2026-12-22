@@ -109,9 +109,6 @@ const scoreBadge = computed(() => {
             cls,
         };
     }
-    if (sb?.alasan === 'sebelum_fitur') {
-        return { kind: 'muted', label: 'Sebelum fitur skor bulanan', cls: 'bg-slate-100 text-slate-500 border-slate-200' };
-    }
     return { kind: 'muted', label: 'Skor: Tanpa data', cls: 'bg-slate-100 text-slate-500 border-slate-200' };
 });
 

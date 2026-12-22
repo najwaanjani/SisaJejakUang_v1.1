@@ -182,4 +182,59 @@ class BackdateAndInertiaPropsTest extends TestCase
                 ->has('categories')
             );
     }
+
+    public function test_backfill_command_populates_pre_december_scores_from_recorded_transactions(): void
+    {
+        $user = User::create([
+            'name' => 'Backfill Tester',
+            'email' => 'backfill.qa@example.com',
+            'password' => Hash::make('Passw0rd!'),
+            'role' => 'user',
+            'is_super_admin' => false,
+        ]);
+        DB::table('tb_user')->where('id', $user->id)->update(['created_at' => '2026-06-01 08:00:00']);
+
+        $pdo = DB::connection()->getPdo();
+        TingkatService::ensureDefaults($pdo, (int) $user->id);
+
+        $book = BukuTabungan::create([
+            'user_id' => $user->id,
+            'nama_buku' => 'Dompet Lama',
+            'saldo_awal' => 3000000,
+            'saldo_saat_ini' => 2700000,
+        ]);
+        DB::table('tb_buku_tabungan')->where('id', $book->id)->update(['created_at' => '2026-06-01 08:00:00']);
+
+        $cat = Kategori::create([
+            'user_id' => $user->id,
+            'nama_kategori' => 'Harian',
+            'jenis_kategori' => 'kustom',
+        ]);
+
+        Transaksi::create([
+            'user_id' => $user->id,
+            'buku_tabungan_id' => $book->id,
+            'kategori_id' => $cat->id,
+            'tanggal_transaksi' => '2026-06-15',
+            'keterangan' => 'Belanja Juni',
+            'nominal' => 300000,
+            'prioritas' => 'Kebutuhan',
+        ]);
+
+        $this->artisan('sju:backfill-scores', ['--user' => $user->id])
+            ->assertExitCode(0);
+
+        $snap = SkorBulanan::where('user_id', $user->id)->where('periode', '2026-06')->first();
+        $this->assertNotNull($snap);
+        $this->assertNotNull($snap->skor);
+
+        $this->actingAs($user)
+            ->get('/transactions?month=2026-06')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('User/Transactions')
+                ->where('calendar.skor_bulan.tersedia', true)
+                ->where('calendar.skor_bulan.skor', (int) $snap->skor)
+            );
+    }
 }

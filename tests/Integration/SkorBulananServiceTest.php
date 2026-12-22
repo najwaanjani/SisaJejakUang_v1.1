@@ -34,19 +34,32 @@ final class SkorBulananServiceTest extends TestCase
         return $uid;
     }
 
-    public function testScenarioJ1AndJ2AndJ6SnapshotsCreatedFromFeatureStartForMissedMonths(): void
+    public function testScenarioJ1AndJ2AndJ6SnapshotsCreatedFromFirstTransactionForMissedMonths(): void
     {
-        // User punya buku sejak Nov 2026; FITUR_SKOR_BULANAN_MULAI = '2026-12'.
-        // Saat login di Feb 2027, snapshot dibuat untuk 2026-12 dan 2027-01, namun TIDAK untuk 2026-11 (J6).
-        $uid = $this->createUser('j126@example.com', '2026-11-01 08:00:00');
-        $this->pdo->prepare("INSERT INTO tb_buku_tabungan (user_id, nama_buku, saldo_awal, saldo_saat_ini, created_at) VALUES (?, 'Utama', 5000000, 5000000, '2026-11-01 08:00:00')")
+        // User punya buku sejak Okt 2026 dan transaksi tercatat pada Nov 2026 & Jan 2027 (Okt & Des kosong).
+        // Saat login di Feb 2027, snapshot otomatis dibuat untuk 2026-11 & 2027-01 (tanpa batas 2026-12),
+        // sedangkan bulan tanpa transaksi (2026-10, 2026-12) dan bulan berjalan (2027-02) tidak dibuat.
+        $uid = $this->createUser('j126@example.com', '2026-10-01 08:00:00');
+        $this->pdo->prepare("INSERT INTO tb_buku_tabungan (user_id, nama_buku, saldo_awal, saldo_saat_ini, created_at) VALUES (?, 'Utama', 5000000, 4800000, '2026-10-01 08:00:00')")
             ->execute([$uid]);
+        $bukuId = (int) $this->pdo->lastInsertId();
+
+        $this->pdo->prepare("INSERT INTO tb_kategori (user_id, nama_kategori, jenis_kategori) VALUES (?, 'Makanan', 'kustom')")->execute([$uid]);
+        $katId = (int) $this->pdo->lastInsertId();
+
+        $this->pdo->prepare("INSERT INTO tb_transaksi (user_id, buku_tabungan_id, kategori_id, tanggal_transaksi, keterangan, nominal) VALUES (?, ?, ?, '2026-11-12', 'Belanja Nov', 100000), (?, ?, ?, '2027-01-15', 'Belanja Jan', 100000)")
+            ->execute([$uid, $bukuId, $katId, $uid, $bukuId, $katId]);
 
         BudgetPeriodService::ensureForUser($this->pdo, $uid, new DateTimeImmutable('2027-02-10'));
 
-        $this->assertNull(SkorBulananService::get($this->pdo, $uid, '2026-11'));
-        $this->assertNotNull(SkorBulananService::get($this->pdo, $uid, '2026-12'));
-        $this->assertNotNull(SkorBulananService::get($this->pdo, $uid, '2027-01'));
+        $this->assertNull(SkorBulananService::get($this->pdo, $uid, '2026-10'));
+        $snapNov = SkorBulananService::get($this->pdo, $uid, '2026-11');
+        $this->assertNotNull($snapNov);
+        $this->assertNotNull($snapNov['score']);
+        $this->assertNull(SkorBulananService::get($this->pdo, $uid, '2026-12'));
+        $snapJan = SkorBulananService::get($this->pdo, $uid, '2027-01');
+        $this->assertNotNull($snapJan);
+        $this->assertNotNull($snapJan['score']);
         $this->assertNull(SkorBulananService::get($this->pdo, $uid, '2027-02'));
     }
 
@@ -97,20 +110,24 @@ final class SkorBulananServiceTest extends TestCase
         $this->assertSame($pBefore['limit_efektif'], $pAfter['limit_efektif']);
     }
 
-    public function testScenarioJ5AndJ7EmptyMonthSavesNullAndInsertIgnoreDoesNotOverwrite(): void
+    public function testScenarioJ5AndJ7NoTransactionsSkipsAndInsertIgnoreDoesNotOverwrite(): void
     {
-        // User tanpa buku pada 2026-12 -> snapshot 2026-12 tersimpan skor NULL, status 'Belum ada data'
+        // User tanpa transaksi pada 2026-12 -> tidak membuat baris snapshot otomatis
         $uid = $this->createUser('j57@example.com', '2026-12-01 08:00:00');
         SkorBulananService::ensureSnapshots($this->pdo, $uid, new DateTimeImmutable('2027-01-05'));
+        $this->assertNull(SkorBulananService::get($this->pdo, $uid, '2026-12'));
 
-        $snap = SkorBulananService::get($this->pdo, $uid, '2026-12');
-        $this->assertNotNull($snap);
-        $this->assertNull($snap['score']);
-        $this->assertSame('Belum ada data', $snap['status']);
-
-        // Tambah buku seolah-olah dibuat di Desember dan panggil ensureSnapshots lagi -> nilai lama tidak tertimpa
-        $this->pdo->prepare("INSERT INTO tb_buku_tabungan (user_id, nama_buku, saldo_awal, saldo_saat_ini, created_at) VALUES (?, 'Baru', 3000000, 3000000, '2026-12-10 08:00:00')")
+        // Jika baris snapshot sudah pernah dibekukan (misalnya skor NULL manual), ensureSnapshots tidak menimpanya
+        $this->pdo->prepare("INSERT INTO tb_skor_bulanan (user_id, periode, skor, status, keyakinan, rincian) VALUES (?, '2026-12', NULL, 'Belum ada data', NULL, NULL)")
             ->execute([$uid]);
+        $this->pdo->prepare("INSERT INTO tb_buku_tabungan (user_id, nama_buku, saldo_awal, saldo_saat_ini, created_at) VALUES (?, 'Baru', 3000000, 2900000, '2026-12-10 08:00:00')")
+            ->execute([$uid]);
+        $bukuId = (int) $this->pdo->lastInsertId();
+        $this->pdo->prepare("INSERT INTO tb_kategori (user_id, nama_kategori, jenis_kategori) VALUES (?, 'Kat', 'kustom')")->execute([$uid]);
+        $katId = (int) $this->pdo->lastInsertId();
+        $this->pdo->prepare("INSERT INTO tb_transaksi (user_id, buku_tabungan_id, kategori_id, tanggal_transaksi, keterangan, nominal) VALUES (?, ?, ?, '2026-12-12', 'Belanja', 100000)")
+            ->execute([$uid, $bukuId, $katId]);
+
         SkorBulananService::ensureSnapshots($this->pdo, $uid, new DateTimeImmutable('2027-01-10'));
 
         $snap2 = SkorBulananService::get($this->pdo, $uid, '2026-12');
