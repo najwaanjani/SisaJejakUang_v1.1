@@ -15,6 +15,7 @@ use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 use PDO;
 use RuntimeException;
+use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
 class Controller extends BaseController
 {
@@ -42,11 +43,11 @@ class Controller extends BaseController
      *
      * @param callable(): mixed $fn
      */
-    protected function runMutation(callable $fn, string $defaultSuccess, string $flashKey = 'success'): RedirectResponse
+    protected function runMutation(callable $fn, string $defaultSuccess, string $flashKey = 'success'): SymfonyResponse
     {
         try {
             $result = $fn();
-            if ($result instanceof RedirectResponse) {
+            if ($result instanceof SymfonyResponse) {
                 return $result;
             }
             return back()->with($flashKey, $defaultSuccess);

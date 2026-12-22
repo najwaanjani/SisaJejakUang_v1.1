@@ -192,4 +192,34 @@ class AuthAndRoleTest extends TestCase
         $this->assertNull(User::find($user->id));
         $this->assertGuest();
     }
+
+    public function test_logout_and_delete_account_use_inertia_location_when_inertia_request(): void
+    {
+        $user = User::create([
+            'name' => 'Logout Inertia Test',
+            'email' => 'logout.inertia@example.com',
+            'password' => Hash::make('Secret123'),
+            'role' => 'user',
+            'is_super_admin' => false,
+        ]);
+
+        // Inertia XHR logout must return 409 + X-Inertia-Location: / so full-page navigation runs without HTML iframe modal
+        $logoutRes = $this->actingAs($user)
+            ->withHeaders(['X-Inertia' => 'true'])
+            ->post('/logout');
+
+        $logoutRes->assertStatus(409);
+        $logoutRes->assertHeader('X-Inertia-Location', '/');
+        $this->assertGuest();
+
+        // Inertia XHR delete account must also return 409 + X-Inertia-Location: /
+        $delRes = $this->actingAs($user)
+            ->withHeaders(['X-Inertia' => 'true'])
+            ->delete('/settings/account');
+
+        $delRes->assertStatus(409);
+        $delRes->assertHeader('X-Inertia-Location', '/');
+        $this->assertNull(User::find($user->id));
+        $this->assertGuest();
+    }
 }

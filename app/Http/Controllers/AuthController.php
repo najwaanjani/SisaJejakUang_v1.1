@@ -17,6 +17,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
 class AuthController extends Controller
 {
@@ -112,7 +113,7 @@ class AuthController extends Controller
     /**
      * Menghapus akun beserta seluruh data terkait (menolak super admin terakhir).
      */
-    public function deleteAccount(Request $request): RedirectResponse
+    public function deleteAccount(Request $request): SymfonyResponse
     {
         $user = $request->user();
 
@@ -123,14 +124,15 @@ class AuthController extends Controller
             $request->session()->invalidate();
             $request->session()->regenerateToken();
 
-            return redirect('/')->with('info', 'Akun berhasil dihapus.');
+            $request->session()->flash('info', 'Akun berhasil dihapus.');
+            return Inertia::location('/');
         }, 'Akun berhasil dihapus.', 'info');
     }
 
     /**
      * Logout pengguna aktif dan bersihkan sesi.
      */
-    public function logout(Request $request): RedirectResponse
+    public function logout(Request $request): SymfonyResponse
     {
         SystemLogger::write($this->pdo(), $this->actor($request), 'Logout berhasil', 'success');
 
@@ -138,6 +140,7 @@ class AuthController extends Controller
         $request->session()->invalidate();
         $request->session()->regenerateToken();
 
-        return redirect('/')->with('info', 'Logout berhasil.');
+        $request->session()->flash('info', 'Logout berhasil.');
+        return Inertia::location('/');
     }
 }
