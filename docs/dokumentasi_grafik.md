@@ -227,7 +227,7 @@ digraph InfraTestsDocs {
     subgraph cluster_docs {
         label="docs/ & dokumentasi/";
         style=rounded; color="#0891B2"; fillcolor="#ECFEFF";
-        doc_main [label="docs/\nSOURCE_CODE.md\nhasil-pengujian.md\ndokumentasi_grafik.md", fillcolor="#FFFFFF", color="#22D3EE"];
+        doc_main [label="docs/\nSOURCE_CODE.md\nhasil-pengujian.md\ndokumentasi_grafik.md\nDOKUMENTASI_CRUD_FITUR.md", fillcolor="#FFFFFF", color="#22D3EE"];
         doc_hist [label="dokumentasi/\n01..04_LARAVEL_&_VUE3_*.md\nPENGEMBANGAN_01..04_*.md\nPANDUAN_PENGEMBANGAN_*.md\nPANDUAN_PERBAIKAN.md\nProposal_Proyek_2_2026-2027_SisaJejakUang.pdf", fillcolor="#FFFFFF", color="#22D3EE"];
     }
 
