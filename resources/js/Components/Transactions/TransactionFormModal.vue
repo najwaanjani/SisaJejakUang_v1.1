@@ -67,13 +67,6 @@ const selectedAccount = computed(() =>
     editableAccounts.value.find((a) => String(a.id) === String(form.buku_tabungan_id)) || null
 );
 
-const minDate = computed(() => {
-    const raw = selectedAccount.value?.created_at;
-    if (!raw) return '2000-01-01';
-    const d = String(raw).slice(0, 10);
-    return d > todayStr ? todayStr : d;
-});
-
 const selectedDateMonth = computed(() =>
     String(form.tanggal_transaksi || todayStr).slice(0, 7)
 );
@@ -136,12 +129,12 @@ watch(
     { immediate: true }
 );
 
-// Sinkronisasi tanggal minimum saat buku berganti & reset anggaran jika tidak eligible di bulan tersebut
+// Sinkronisasi tanggal maksimal hari ini & reset anggaran jika belum tersedia di bulan/tahun transaksi
 watch([() => form.buku_tabungan_id, () => form.tanggal_transaksi], () => {
-    if (form.tanggal_transaksi && form.tanggal_transaksi < minDate.value) {
-        form.tanggal_transaksi = minDate.value;
+    if (!form.tanggal_transaksi) {
+        form.tanggal_transaksi = todayStr;
     }
-    if (form.tanggal_transaksi && form.tanggal_transaksi > todayStr) {
+    if (form.tanggal_transaksi > todayStr) {
         form.tanggal_transaksi = todayStr;
     }
     if (form.anggaran_id) {
@@ -281,12 +274,11 @@ function submit() {
                         v-model="form.tanggal_transaksi"
                         type="date"
                         required
-                        :min="minDate"
                         :max="todayStr"
                         class="w-full px-4 py-2.5 rounded-2xl border border-slate-200 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-indigo-500"
                     />
                     <p class="text-[11px] text-slate-400 font-semibold mt-1">
-                        Rentang diizinkan: {{ minDate }} s.d. {{ todayStr }}
+                        Maksimal hari ini: {{ todayStr }} (pengeluaran lampau sebelum buku dibuat diperbolehkan)
                     </p>
                     <p v-if="form.errors.tanggal_transaksi" class="text-xs text-rose-600 font-semibold mt-1">
                         {{ form.errors.tanggal_transaksi }}

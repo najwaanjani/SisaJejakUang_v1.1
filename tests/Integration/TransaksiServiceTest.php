@@ -266,20 +266,49 @@ final class TransaksiServiceTest extends TestCase
         }
         $this->assertTrue($futureRejected);
 
-        // L8: Tanggal sebelum bulan pembuatan buku (Sep < Okt) ditolak
-        $beforeBookRejected = false;
+        // L8a: Pengeluaran sebelum bulan pembuatan buku (Sep < Okt) DIIZINKAN untuk pencatatan data lampau,
+        // sedangkan Pemasukan sebelum bulan pembuatan buku tetap DITOLAK.
+        $beforeBookExp = TransaksiService::create($this->pdo, $uid, [
+            'buku_tabungan_id'  => $bukuA,
+            'kategori_id'       => $katId,
+            'tanggal_transaksi' => '2026-09-30',
+            'keterangan'        => 'Pengeluaran Lampau Sebelum Buku',
+            'nominal'           => 50000,
+        ], null, $today);
+        $this->assertEqualsWithDelta(1950000.0, $this->getBookBalance($bukuA), 0.01);
+        TransaksiService::delete($this->pdo, $uid, (int) $beforeBookExp['id'], null, $today);
+        $this->assertEqualsWithDelta(2000000.0, $this->getBookBalance($bukuA), 0.01);
+
+        $incomeBeforeBookRejected = false;
         try {
-            TransaksiService::create($this->pdo, $uid, [
-                'buku_tabungan_id'  => $bukuA,
-                'kategori_id'       => $katId,
-                'tanggal_transaksi' => '2026-09-30',
-                'keterangan'        => 'Sebelum Buku',
-                'nominal'           => 50000,
-            ], null, $today);
+            \App\Services\PemasukanService::batchAdd(
+                $this->pdo,
+                $uid,
+                [['buku_tabungan_id' => $bukuA, 'nominal' => 50000]],
+                '2026-09-30',
+                'manual',
+                'sekali',
+                'Pemasukan Sebelum Buku',
+                null,
+                $today
+            );
         } catch (InvalidArgumentException $e) {
-            $beforeBookRejected = true;
+            $incomeBeforeBookRejected = true;
         }
-        $this->assertTrue($beforeBookRejected);
+        $this->assertTrue($incomeBeforeBookRejected);
+
+        // L8b: Anggaran dibuat di Desember -> transaksi pada tanggal lebih awal di bulan/tahun yang SAMA (2026-12-01) DIIZINKAN
+        $angMid = AnggaranService::create($this->pdo, $uid, $bukuA, 'Anggaran Pertengahan Des', 200000.0, null, null, new DateTimeImmutable('2026-12-10'));
+        $sameMonthEarlyTrx = TransaksiService::create($this->pdo, $uid, [
+            'buku_tabungan_id'  => $bukuA,
+            'anggaran_id'       => $angMid['id'],
+            'kategori_id'       => $katId,
+            'tanggal_transaksi' => '2026-12-01',
+            'keterangan'        => 'Awal Bulan Sama',
+            'nominal'           => 25000,
+        ], null, $today);
+        $this->assertGreaterThan(0, (int) $sameMonthEarlyTrx['id']);
+        TransaksiService::delete($this->pdo, $uid, (int) $sameMonthEarlyTrx['id'], null, $today);
 
         // L9: Anggaran tanpa periode pada bulan transaksi (Nov < Des) ditolak
         $noPeriodRejected = false;

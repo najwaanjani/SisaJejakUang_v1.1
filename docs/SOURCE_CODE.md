@@ -23,7 +23,7 @@ Dokumen ini memetakan arsitektur kode aplikasi pasca migrasi penuh dari native P
 
 ### Konfigurasi & Middleware
 - `config/app.php` & `config/database.php`: timezone `Asia/Jakarta` dan sesi MySQL `+07:00`.
-- `config/sisajejakuang.php`: konfigurasi fallback legacy `FITUR_SKOR_BULANAN_MULAI` (snapshot dihitung dinamis berdasarkan transaksi tercatat via `SkorBulananService::ensureSnapshots` dan command `sju:backfill-scores`).
+- `config/sisajejakuang.php`: berkas konfigurasi opsional aplikasi (`SkorBulananService::ensureSnapshots` dan command `sju:backfill-scores` menghitung snapshot otomatis dari transaksi tercatat).
 - `config/inertia.php`: mengaktifkan `testing.ensure_pages_exist = true` untuk memverifikasi keberadaan seluruh komponen Vue 3 saat pengujian Feature test.
 - `app/Http/Middleware/EnsureAdmin.php` & `EnsureSuperAdmin.php`: mengecek kolom `role` dan `is_super_admin` secara langsung dari database per request.
 - `app/Http/Middleware/HandleInertiaRequests.php`: membagikan `auth.user`, `flash` (`success`, `error`, `info`, `warning`, `new_notifications`), dan `badges` (`unread_notifications`, `unread_chat_user`, `unread_chat_admin`).

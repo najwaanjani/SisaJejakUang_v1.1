@@ -134,21 +134,6 @@ final class TransaksiService
         }
     }
 
-    /**
-     * Memastikan tanggal transaksi tidak mendahului bulan pembuatan buku tabungan.
-     *
-     * @param string $tanggal       Tanggal transaksi ('YYYY-MM-DD')
-     * @param string $bookCreatedAt Timestamp pembuatan buku tabungan
-     * @return void
-     */
-    public static function validateBookMonth(string $tanggal, string $bookCreatedAt): void
-    {
-        $trxPeriode = substr($tanggal, 0, 7);
-        $bookPeriode = substr($bookCreatedAt, 0, 7);
-        if ($trxPeriode < $bookPeriode) {
-            throw new InvalidArgumentException('Tanggal transaksi tidak boleh sebelum bulan pembuatan buku tabungan.');
-        }
-    }
 
     /**
      * Mengambil daftar transaksi milik user dengan filter opsional.
@@ -251,14 +236,12 @@ final class TransaksiService
         }
 
         try {
-            $stmtBook = $pdo->prepare("SELECT nama_buku, saldo_saat_ini, created_at FROM tb_buku_tabungan WHERE id = ? FOR UPDATE");
+            $stmtBook = $pdo->prepare("SELECT nama_buku, saldo_saat_ini FROM tb_buku_tabungan WHERE id = ? FOR UPDATE");
             $stmtBook->execute([$bukuTabunganId]);
             $book = $stmtBook->fetch();
             if (!$book) {
                 throw new RuntimeException('Buku tabungan tidak ditemukan.');
             }
-
-            self::validateBookMonth($tanggal, (string) $book['created_at']);
 
             if ($nominal > (float) $book['saldo_saat_ini']) {
                 throw new InvalidArgumentException('Saldo buku tabungan tidak mencukupi untuk transaksi ini.');
@@ -412,13 +395,12 @@ final class TransaksiService
             $finalBuktiPath = $buktiProvided ? $buktiPath : $oldTrx['bukti_pengeluaran'];
 
             if ($oldBukuId === $bukuTabunganId) {
-                $stmtBook = $pdo->prepare("SELECT saldo_saat_ini, created_at FROM tb_buku_tabungan WHERE id = ? FOR UPDATE");
+                $stmtBook = $pdo->prepare("SELECT saldo_saat_ini FROM tb_buku_tabungan WHERE id = ? FOR UPDATE");
                 $stmtBook->execute([$bukuTabunganId]);
                 $bookRow = $stmtBook->fetch();
                 if (!$bookRow) {
                     throw new RuntimeException('Buku tabungan tidak ditemukan.');
                 }
-                self::validateBookMonth($tanggal, (string) $bookRow['created_at']);
                 $newSaldo = (float) $bookRow['saldo_saat_ini'] + $oldNominal - $nominal;
                 if ($newSaldo < 0) {
                     throw new InvalidArgumentException('Saldo buku tabungan tidak mencukupi untuk transaksi ini.');
@@ -426,7 +408,7 @@ final class TransaksiService
             } else {
                 $idsToLock = [$oldBukuId, $bukuTabunganId];
                 sort($idsToLock);
-                $stmtLock = $pdo->prepare("SELECT id, saldo_saat_ini, created_at FROM tb_buku_tabungan WHERE id IN (?, ?) FOR UPDATE");
+                $stmtLock = $pdo->prepare("SELECT id, saldo_saat_ini FROM tb_buku_tabungan WHERE id IN (?, ?) FOR UPDATE");
                 $stmtLock->execute([$idsToLock[0], $idsToLock[1]]);
                 $lockedBooks = [];
                 foreach ($stmtLock->fetchAll() as $lb) {
@@ -435,7 +417,6 @@ final class TransaksiService
                 if (!isset($lockedBooks[$bukuTabunganId], $lockedBooks[$oldBukuId])) {
                     throw new RuntimeException('Buku tabungan tidak ditemukan.');
                 }
-                self::validateBookMonth($tanggal, (string) $lockedBooks[$bukuTabunganId]['created_at']);
                 $newBookSaldo = (float) $lockedBooks[$bukuTabunganId]['saldo_saat_ini'] - $nominal;
                 if ($newBookSaldo < 0) {
                     throw new InvalidArgumentException('Saldo buku tabungan tujuan tidak mencukupi untuk transaksi ini.');

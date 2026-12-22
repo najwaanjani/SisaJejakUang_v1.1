@@ -27,7 +27,6 @@ class FoundationSetupTest extends TestCase
     public function test_laravel_config_timezone_and_database_connection(): void
     {
         $this->assertSame('Asia/Jakarta', config('app.timezone'));
-        $this->assertSame('2026-12', config('sisajejakuang.fitur_skor_bulanan_mulai'));
 
         $dbRow = DB::selectOne('SELECT DATABASE() AS db');
         $this->assertNotNull($dbRow);

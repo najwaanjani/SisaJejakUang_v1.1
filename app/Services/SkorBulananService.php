@@ -146,25 +146,6 @@ final class SkorBulananService
         ];
     }
 
-    /**
-     * Mengembalikan periode YYYY-MM awal berlakunya fitur snapshot skor bulanan.
-     *
-     * @param string $fallbackMonth Periode cadangan jika konfigurasi belum ditetapkan
-     * @return string Periode YYYY-MM
-     */
-    public static function fiturMulai(string $fallbackMonth): string
-    {
-        if (function_exists('app') && app()->bound('config')) {
-            $configured = config('sisajejakuang.fitur_skor_bulanan_mulai');
-            if ($configured) {
-                return (string) $configured;
-            }
-        }
-        if (defined('FITUR_SKOR_BULANAN_MULAI')) {
-            return (string) FITUR_SKOR_BULANAN_MULAI;
-        }
-        return $fallbackMonth;
-    }
 
     /**
      * Mengembalikan rekapan skor bulanan selama 1 tahun (Januari - Desember) untuk kartu Your Money Trail.

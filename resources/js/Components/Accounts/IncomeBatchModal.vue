@@ -169,6 +169,9 @@ function submit() {
                             required
                             class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-bold"
                         />
+                        <p class="text-[10px] text-slate-400 font-semibold mt-1">
+                            Minimal pada bulan pembuatan buku tabungan
+                        </p>
                     </div>
                 </div>
 

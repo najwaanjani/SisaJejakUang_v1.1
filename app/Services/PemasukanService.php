@@ -111,7 +111,7 @@ final class PemasukanService
                     throw new RuntimeException('Buku tabungan tidak ditemukan atau Anda tidak memiliki akses edit.');
                 }
 
-                TransaksiService::validateBookMonth($tanggal, (string) $book['created_at']);
+                self::validateBookMonth($tanggal, (string) ($book['created_at'] ?? ''));
 
                 $stmtIns->execute([
                     $userId,
@@ -296,5 +296,19 @@ final class PemasukanService
         $stmt = $pdo->prepare($query);
         $stmt->execute($params);
         return $stmt->fetchAll();
+    }
+
+    /**
+     * Memastikan tanggal pemasukan tidak mendahului bulan pembuatan buku tabungan.
+     */
+    private static function validateBookMonth(string $tanggal, string $bookCreatedAt): void
+    {
+        $tz = new DateTimeZone('Asia/Jakarta');
+        $fallbackYm = (new DateTimeImmutable('today', $tz))->format('Y-m');
+        $bookPeriode = trim($bookCreatedAt) !== '' ? substr($bookCreatedAt, 0, 7) : $fallbackYm;
+        $incPeriode = substr($tanggal, 0, 7);
+        if ($incPeriode < $bookPeriode) {
+            throw new InvalidArgumentException('Tanggal pemasukan tidak boleh sebelum bulan pembuatan buku tabungan.');
+        }
     }
 }
