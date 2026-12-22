@@ -132,7 +132,7 @@ function logout() {
                 <div>
                     <div class="mb-6">
                         <p class="text-[11px] font-black uppercase tracking-widest text-indigo-600">
-                            {{ isAdminRoute ? 'Administrator' : 'Keuangan Pribadi' }}
+                            SisaJejakUang
                         </p>
                         <h2 class="text-lg font-black text-slate-800 mt-0.5">
                             {{ isAdminRoute ? 'Menu Admin' : 'Menu Pengguna' }}

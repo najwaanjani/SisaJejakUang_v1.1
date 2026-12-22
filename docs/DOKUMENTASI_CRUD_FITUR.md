@@ -1,6 +1,6 @@
 # Dokumentasi Lengkap Sistem CRUD Per Fitur — SisaJejakUang v2
 
-Dokumen ini merangkum seluruh fitur **CRUD (Create, Read, Update, Delete)** serta fitur analitik pada **Halaman Autentikasi, Halaman Pengguna (User), dan Halaman Administrator (Admin)** berbasis **Laravel 9 + Inertia.js + Vue 3**. Setiap fitur dijelaskan dengan **Route**, **Kode Controller**, **Query SQL**, **Rumus / Formula** (bila ada), serta **Contoh Alur Perhitungan** agar mudah dikonversi ke dokumen `.docx`.
+Dokumen ini merangkum seluruh fitur **CRUD (Create, Read, Update, Delete)** serta fitur analitik pada **Halaman Autentikasi, Halaman Pengguna (User), dan Halaman Administrator (Admin)** berbasis **Laravel 9 + Inertia.js + Vue 3**. Setiap fitur dijelaskan dengan **Route**, **Kode Controller**, **Query SQL**, **Daftar Variabel & Fungsinya**, **Rumus / Formula** (bila ada), serta **Contoh Alur Perhitungan** agar mudah dikonversi ke dokumen `.docx`.
 
 ---
 
@@ -132,7 +132,18 @@ VALUES (?, ?, ?, ?, 1);
 INSERT INTO tb_system_logs (actor, action, status) VALUES (?, ?, ?);
 ```
 
-### 4. Penjelasan & Contoh Alur
+### 4. Daftar Variabel & Fungsinya (`AuthController` & `AuthService`)
+- `$tab` = variabel untuk menentukan tab awal yang aktif pada halaman Auth (`'login'` atau `'register'`).
+- `$credentials` = array berisi `'email'` dan `'password'` yang diinput user untuk proses `Auth::attempt()`.
+- `$pdo` = objek koneksi PDO langsung ke database MySQL yang dipakai oleh service domain.
+- `$user` = objek model pengguna aktif dari `Auth::user()` setelah login atau dari `$request->user()`.
+- `$uid` = ID integer milik pengguna aktif (`(int) $user->id`) yang dipakai saat menjalankan *hook* login user.
+- `$payload` = array data registrasi (`name`, `email`, `password`, dan `'role' => 'user'`) dari `RegisterRequest`.
+- `$requestedRole` = peran yang dikirim pada input registrasi untuk memastikan registrasi publik selalu ditolak jika bukan `'user'`.
+- `$hashedPassword` = string *hash* kata sandi hasil `password_hash($password, PASSWORD_DEFAULT)` sebelum disimpan ke `tb_user`.
+- `$newUserId` = ID integer akun yang baru dibuat oleh `lastInsertId()` untuk *seeding* 2 kategori kustom awal dan 3 tingkat anggaran bawaan.
+
+### 5. Penjelasan & Contoh Alur
 - Saat **Register**, meskipun payload mencoba mengirim `role = 'admin'`, `AuthController` memaksa `'role' => 'user'` (dan `AuthService::register` menolak selain `'user'`). Otomatis ditanamkan 2 kategori awal (`Kopi & Nongkrong`, `Skincare`) serta 3 tingkat anggaran (`Primer`, `Sekunder`, `Tersier`).
 - Saat **Login sebagai `user`**, sistem otomatis menjalankan 4 inisialisasi berurutan: `ensureDefaults` → `ensureScheduledIncomes` (materialisasi pemasukan bulanan berulang) → `ensureForUser` (rollover periode anggaran + snapshot `tb_skor_bulanan` lampau) → `evaluateAll` (peringatan limit anggaran).
 - Saat **Logout**, `Inertia::location('/')` memaksa navigasi halaman penuh ke Blade `landing.blade.php` (`409` + header `X-Inertia-Location: /` pada request Inertia).
@@ -219,7 +230,22 @@ WHERE (<bookCond>) AND t.tanggal_transaksi >= ? AND t.tanggal_transaksi < ?
 GROUP BY DAY(t.tanggal_transaksi);
 ```
 
-### 4. Contoh Perhitungan
+### 4. Daftar Variabel & Fungsinya (`DashboardController` & `DashboardService::userOverview`)
+- `$uid` = ID integer pengguna aktif yang sedang membuka halaman dashboard.
+- `$today` = objek `DateTimeImmutable` tanggal hari ini pada zona waktu `Asia/Jakarta` sebagai tanggal acuan statistik.
+- `$periode` = string periode bulan berjalan berformat `'YYYY-MM'` (mis. `'2026-12'`).
+- `$monthStart` / `$nextMonthStart` = batas tanggal awal bulan berjalan (`YYYY-MM-01`) dan awal bulan berikutnya untuk rentang filter query SQL.
+- `$bookCond` = fragmen kondisi SQL (`BookAccessService::accessSqlCondition('b')`) agar buku pribadi maupun buku bersama ikut dihitung.
+- `$totalBalance` = total akumulasi saldo tersedia (`SUM(b.saldo_saat_ini)`) dari seluruh buku yang dapat diakses user.
+- `$initialBalance` = total akumulasi saldo awal (`SUM(b.saldo_awal)`) dari seluruh buku yang dapat diakses user.
+- `$monthlyExpense` = total nominal pengeluaran user (`SUM(t.nominal)`) sepanjang bulan berjalan.
+- `$totalBudgetLimits` = total seluruh limit efektif anggaran (`COALESCE(p.limit_efektif, a.batas_limit)`) pada bulan berjalan.
+- `$needs` / `$wants` = masing-masing total nominal transaksi dengan prioritas `'Kebutuhan'` dan `'Keinginan'`.
+- `$recentTransactions` = daftar maksimal 10 transaksi terbaru (beserta nama buku, kategori, dan nama pembuat) untuk kartu Aktivitas Terakhir.
+- `$daysInMonth` = jumlah hari kalender pada bulan berjalan (`28..31`).
+- `$dailyAmounts` / `$monthlyDailyTrend` = array peta pengeluaran per tanggal (`1..$daysInMonth`) dan struktur siap pakai grafik tren harian.
+
+### 5. Contoh Perhitungan
 Misalkan pada Desember 2026 (31 hari), User A punya 1 buku pribadi (`saldo_saat_ini = Rp 2.500.000`) dan 1 buku bersama (`saldo_saat_ini = Rp 1.500.000`), total transaksi Desember `Rp 650.000`, dan total limit efektif 2 anggaran (`Rp 1.000.000 + Rp 500.000`):
 - `total_balance` = `2.500.000 + 1.500.000` = **Rp 4.000.000**
 - `monthly_expense` = **Rp 650.000**
@@ -320,7 +346,24 @@ $$S_3 = 100 \times \left(1 - \min\left(1,\ \dfrac{\text{excess}}{0.5}\right)\rig
    - `Tinggi`: $\text{hari\_30h} \ge 10$ dan $\text{trx\_30h} \ge 20$
    - `Sedang`: selain keduanya.
 
-### 3. Contoh Alur Perhitungan Skor Kesehatan Finansial
+### 3. Daftar Variabel & Fungsinya (`FinancialHealthService` & `FinancialHealth`)
+- `$asOf` / `$asOfDate` / `$dayAfterAsOf` = tanggal acuan perhitungan skor (`YYYY-MM-DD`), dan tanggal H+1 untuk merekonstruksi saldo mundur bila `$asOf` historis.
+- `$hariKe` / `$hariTotal` = urutan hari ke-berapa dalam bulan acuan (`$day`) dan total hari dalam bulan kalender tersebut (`$daysInMonth`).
+- `$start30d` = tanggal awal jendela geser 30 hari terakhir (`$asOf - 29 hari`).
+- `$isHistorical` / `$historicalFlag` = penanda apakah skor dihitung untuk tanggal lampau (`1`) atau hari ini (`0`), agar anggaran yang dibuat sesudah tanggal acuan tidak ikut dihitung.
+- `$trxAfter` / `$incomeAfter` = total pengeluaran dan pemasukan sesudah tanggal `$asOf` untuk mengembalikan `saldo_saat_ini` ke nilai saldo pada tanggal `$asOf` (`$balAtAsOf`).
+- `$saldoSekarang` = total saldo seluruh buku tabungan pada tanggal acuan `$asOf` (`$saldoTotal`).
+- `$saldoAwalBulan` = estimasi total saldo awal bulan berjalan hasil rekonstruksi (`$balAtAsOf + $spentMonth - $incomeMonth` untuk buku lama, atau `saldo_awal` untuk buku baru).
+- `$pengeluaran30h` / `$hariTercatat30h` / `$jumlahTrx30h` = total nominal transaksi, jumlah hari unik bertransaksi, dan jumlah transaksi dalam 30 hari terakhir (penentu level `keyakinan`: `Rendah`, `Sedang`, atau `Tinggi`).
+- `$s1`, `$r`, `$q`, `$k` = hasil Indikator 1 (*Ketahanan & Kecukupan Saldo*) beserta 3 komponen pembentuknya: Retensi (`$r`), Runway (`$q`), dan Kecukupan Sisa Limit (`$k`).
+- `$s2`, `$budgetsInput`, `$weights`, `$proyeksi`, `$w` = hasil Indikator 2 (*Kepatuhan Anggaran*), daftar input anggaran, bobot tingkat (`Primer=3, Sekunder=2, Tersier=1`), proyeksi akhir bulan, dan bobot laju (`$w_laju`).
+- `$s3`, `$spentByTier`, `$komposisiInput`, `$excess` = hasil Indikator 3 (*Komposisi Pengeluaran 30 Hari*), total belanja per tingkat, serta akumulasi kelebihan porsi (`$excess`).
+- `$dasar` / `$skor` / `$final` = skor mentah tertimbang sebelum pelicinan, skor setelah pelicinan & guardrail, dan skor bulat akhir (`0..100`).
+- `$skorBulanLaluInt` / `$a` / `$dihaluskan` = skor snapshot bulan sebelumnya, rasio bobot pelicinan awal bulan (`min(1, $day / 10)`), dan boolean penanda apakah pelicinan aktif.
+- `$guardrail` = boolean bernilai `true` bila saldo total $\le 0$ sehingga skor dipaksa turun menjadi maksimal `39` (`Kritis`).
+- `$rekomendasi` / `$list` (penalties) = daftar penyebab penurunan skor (poin hilang per sumber) dan saran aksi otomatis dari `Recommendations::build()`.
+
+### 4. Contoh Alur Perhitungan Skor Kesehatan Finansial
 Misal pada **tanggal 15** dari **30 hari** (`hari_30h = 12`, `trx_30h = 22`), User B memiliki:
 - 1 Buku (`saldo_awal_bulan = Rp 5.000.000`, `saldo = Rp 3.000.000`), `pengeluaran_30h = Rp 2.000.000`.
 - 1 Anggaran `Makan` (Primer, `bobot = 3`, `limit_efektif = Rp 2.000.000`, `terpakai = Rp 1.000.000`, `sisa_limit = Rp 1.000.000`).
@@ -452,7 +495,18 @@ UPDATE tb_buku_tabungan SET nama_buku = ?, saldo_awal = ?, saldo_saat_ini = ? WH
 SELECT nama_anggaran, batas_limit FROM tb_anggaran WHERE buku_tabungan_id = ? AND batas_limit > ?;
 ```
 
-#### 4. Formula & Contoh Perhitungan Update Saldo Awal
+#### 4. Daftar Variabel & Fungsinya (`AccountController` & `BukuTabunganService`)
+- `$uid` = ID integer pengguna aktif pemilik atau anggota buku tabungan.
+- `$actor` = string email/identitas aktor pencatat ke `tb_system_logs`.
+- `$namaBuku` / `$namaBukuBaru` = nama buku tabungan (1..100 karakter) yang diinput user saat buat atau ubah buku.
+- `$saldoAwal` / `$saldoAwalBaru` = nominal saldo awal (`>= 0`) yang diinput user saat membuat atau mengedit buku tabungan.
+- `$newBookId` = ID integer buku tabungan baru hasil `INSERT INTO tb_buku_tabungan` yang langsung didaftarkan sebagai `'owner'` di `tb_buku_tabungan_members`.
+- `$namaLama` / `$saldoAwalLama` / `$saldoSaatIniLama` = nilai nama, saldo awal, dan saldo berjalan sebelum buku tabungan diubah (dikunci `FOR UPDATE`).
+- `$delta` = selisih antara `$saldoAwalBaru` dan `$saldoAwalLama` untuk menyesuaikan `saldo_saat_ini`.
+- `$saldoBaru` = hasil penyesuaian saldo berjalan (`round($saldoSaatIniLama + $delta, 2)`), ditolak jika bernilai `< 0`.
+- `$overBudgets` / `$peringatan` = daftar pos anggaran pada buku tersebut yang `batas_limit`-nya melebihi `$saldoBaru` beserta pesan peringatannya (tidak memblokir update).
+
+#### 5. Formula & Contoh Perhitungan Update Saldo Awal
 Saat mengedit `saldo_awal` buku yang sudah punya riwayat transaksi:
 $$\Delta = \text{saldo\_awal\_baru} - \text{saldo\_awal\_lama}$$
 $$\text{saldo\_saat\_ini\_baru} = \text{saldo\_saat\_ini\_lama} + \Delta$$
@@ -520,7 +574,18 @@ INSERT IGNORE INTO tb_pemasukan
 VALUES (?, ?, ?, ?, ?, 'otomatis', 'bulanan', ?, ?);
 ```
 
-#### 4. Aturan Validasi & Contoh Alur
+#### 4. Daftar Variabel & Fungsinya (`IncomeController` & `PemasukanService`)
+- `$validated` = array payload pemasukan yang sudah dinormalisasi oleh `StoreBatchIncomeRequest` (kolom nominal kosong menjadi `0`).
+- `$entries` / `$normalized` = daftar pasangan `['buku_tabungan_id', 'nominal']` dari modal 2 kolom, lalu diagregasi & diurutkan ascending per ID buku (`ksort`) untuk mencegah deadlock.
+- `$tanggalRaw` / `$tanggal` = input tanggal pemasukan (`YYYY-MM-DD`, default hari ini) yang divalidasi tidak di masa depan maupun sebelum bulan pembuatan buku.
+- `$modeInput` = mode pemasukan yang dipilih user (`'manual'` atau `'otomatis'`).
+- `$jadwalOtomatis` = frekuensi pengulangan saat mode `'otomatis'` (`'sekali'` atau `'bulanan'`).
+- `$cleanNote` = keterangan pemasukan (maks. 255 karakter; default `'Pemasukan manual'` atau `'Pemasukan otomatis'` bila kosong).
+- `$bookId` / `$nom` = ID buku tabungan dan nominal pemasukan pada setiap item batch yang bernilai `> 0`.
+- `$totalNominal` / `$items` = total akumulasi nominal pemasukan yang berhasil disimpan dan daftar rincian buku yang bertambah saldonya.
+- `$templates` / `$targetYm` / `$targetDate` = daftar template pemasukan `'otomatis'` + `'bulanan'` yang dimaterialisasi ke setiap bulan terlewat (`$targetYm`) pada tanggal `$targetDate` secara idempoten.
+
+#### 5. Aturan Validasi & Contoh Alur
 - Pemasukan **harus** pada tanggal `<= today` dan bulannya **tidak boleh lebih awal** dari bulan `created_at` buku tabungan terkait (`validateBookMonth()`). Hanya `owner` dan `editor` yang boleh menambah pemasukan (`viewer` ditolak).
 - **Contoh Batch 2 Kolom:** User membuka modal `+ Tambah Pemasukan` dengan 3 buku (*Gopay* saldo Rp 500.000, *BCA* saldo Rp 2.000.000, *Dompet* saldo Rp 100.000). User mengisi *Gopay* = `300.000`, membiarkan *BCA* kosong, dan mengisi *Dompet* = `200.000` dengan mode `otomatis` (`bulanan`) tanggal `2026-10-05`.
   - *BCA* bernilai `0` dilewati tanpa error; *Gopay* menjadi **Rp 800.000**; *Dompet* menjadi **Rp 300.000** (+Rp 200.000 di Okt, lalu otomatis termaterialisasi +Rp 200.000 di Nov & Des saat login / buka halaman menjadi total Rp 700.000 tanpa duplikasi).
@@ -588,6 +653,17 @@ UPDATE tb_buku_tabungan_invitations SET status = 'accepted' WHERE id = ?;
 DELETE FROM tb_buku_tabungan_members WHERE buku_tabungan_id = ? AND user_id = ?;
 UPDATE tb_buku_tabungan_invitations SET status = 'revoked' WHERE id = ? AND buku_tabungan_id = ? AND status = 'pending';
 ```
+
+#### 4. Daftar Variabel & Fungsinya (`BookShareController`)
+- `$uid` = ID integer pengguna aktif (pemilik buku saat mengundang/mencabut akses, atau penerima saat menerima/menolak undangan).
+- `$email` = alamat email calon kolaborator yang diundang (sudah di-`strtolower(trim(...))`), ditolak bila sama dengan email sendiri atau sudah menjadi anggota.
+- `$role` = peran kolaborasi yang diberikan kepada penerima undangan (`'editor'` atau `'viewer'`).
+- `$expiresAt` = stempel waktu kedaluwarsa undangan (`+7 days` dalam zona waktu `Asia/Jakarta`).
+- `$token` = string acak 64 karakter hex (`bin2hex(random_bytes(32))`) sebagai kunci unik tautan persetujuan `/invitations/{token}`.
+- `$acceptUrl` / `$mailPayload` / `$mailSent` = tautan penerimaan undangan, payload email untuk `BookShareInvitationMail`, dan penanda status keberhasilan kirim SMTP.
+- `$inv` = baris data undangan dari `tb_buku_tabungan_invitations` beserta `nama_buku` dan data pengundang.
+- `$state` / `$emailMismatch` = status tampilan halaman undangan (`'pending'`, `'expired'`, `'accepted'`, `'declined'`, `'revoked'`, `'invalid'`) dan penanda ketidakcocokan email login.
+- `$memberUserId` / `$invitationId` = ID user kolaborator yang aksesnya dicabut dan ID undangan tertunda yang dibatalkan.
 
 ---
 
@@ -660,7 +736,19 @@ UPDATE tb_periode_anggaran SET limit_dasar = ?, limit_efektif = ? + bawa_sisa WH
 DELETE FROM tb_anggaran WHERE id = ?;
 ```
 
-#### 4. Formula Rollover & Status Laju (`App\Domain\BudgetPeriod`)
+#### 4. Daftar Variabel & Fungsinya (`BudgetController`, `AnggaranService`, & `BudgetPeriodService`)
+- `$bukuTabunganId` / `$bukuId` = ID integer buku tabungan tempat anggaran dialokasikan.
+- `$namaAnggaran` = nama pos anggaran yang diinput user.
+- `$batasLimit` = nominal batas limit dasar anggaran yang diinput user (divalidasi tidak boleh melebihi `saldo_saat_ini` buku).
+- `$rawTingkat` / `$tingkatId` / `$finalTingkatId` = ID tingkat anggaran opsional dari input (`null` bila kosong, otomatis diperlakukan sebagai fallback `'Tersier'`).
+- `$limitDasar` = batas limit dasar anggaran pada periode tertentu (menjadi dasar perhitungan maksimal *rollover* 50%).
+- `$bawaSisa` = nominal sisa limit bulan sebelumnya yang berhasil dibawa ke bulan berikutnya (maksimal `0.5 × $limitDasar`).
+- `$limitEfektif` = total kapasitas limit aktif bulan berjalan (`$limitDasar + $bawaSisa`).
+- `$terpakai` = total nominal transaksi pada anggaran tersebut selama bulan berjalan.
+- `$statusLaju` (`paceStatus`) / `$proyeksi` = proyeksi pengeluaran akhir bulan (`($terpakai / $day) × $daysInMonth`) dan label laju (`'Normal'`, `'Waspada'`, `'Kritis'`, `'Terlampaui'`).
+- `$cap` = konstanta batas rasio bawa sisa (`ScoringConfig['cap_rollover'] = 0.5`).
+
+#### 5. Formula Rollover & Status Laju (`App\Domain\BudgetPeriod`)
 - **Rollover Bulan Berikutnya (dengan `cap_rollover = 0.5` / 50%):**
   $$\text{SisaLalu} = \max(0,\ \text{LimitEfektifLalu} - \text{TerpakaiLalu})$$
   $$\text{BawaSisa} = \min(\text{SisaLalu},\ 0.5 \times \text{LimitDasar})$$
@@ -673,7 +761,7 @@ DELETE FROM tb_anggaran WHERE id = ?;
     - $\text{Proyeksi} \ge 1.0 \times \text{limitEfektif}$ → `Waspada`
     - Selain itu → `Normal`.
 
-#### 5. Contoh Perhitungan Rollover & Laju
+#### 6. Contoh Perhitungan Rollover & Laju
 Anggaran *Makan* punya `limit_dasar = Rp 1.000.000`.
 - **Bulan Nov:** `limit_efektif = Rp 1.000.000`, `terpakai = Rp 300.000` → sisa `Rp 700.000`.
 - **Masuk Des:** $\text{BawaSisa} = \min(700.000,\ 0.5 \times 1.000.000) = \mathbf{Rp\ 500.000}$, sehingga `limit_efektif` Des = `1.000.000 + 500.000` = **Rp 1.500.000**.
@@ -703,6 +791,14 @@ UPDATE tb_tingkat_anggaran SET nama_tingkat = ?, urutan = ?, batas_porsi = ? WHE
 SELECT COUNT(*) FROM tb_anggaran WHERE tingkat_id = ?;
 DELETE FROM tb_tingkat_anggaran WHERE id = ? AND user_id = ?;
 ```
+
+#### 4. Daftar Variabel & Fungsinya (`TierController` & `TingkatService`)
+- `$uid` = ID integer pengguna pemilik tingkat anggaran.
+- `$nama` = nama tingkat anggaran kustom (maks. 50 karakter, unik tidak peka huruf besar/kecil per user).
+- `$urutan` = angka prioritas tingkat (`1..20`) yang menentukan bobot kepatuhan pada Indikator 2 skor finansial.
+- `$rawBatas` / `$batasPorsi` = persentase batas porsi pengeluaran 30 hari (`0..100` atau `null` jika bebas tanpa batas) untuk Indikator 3.
+- `$tingkat` = model `TingkatAnggaran` yang diedit atau dihapus (jika `is_default === 1`, hanya `$batasPorsi` yang boleh diubah).
+- `$isDefault` = penanda tingkat bawaan sistem (`Primer`, `Sekunder`, `Tersier`) yang tidak boleh diganti namanya, diubah urutannya, atau dihapus.
 
 ---
 
@@ -786,7 +882,20 @@ UPDATE tb_buku_tabungan SET saldo_saat_ini = saldo_saat_ini + ? WHERE id = ?;
 DELETE FROM tb_transaksi WHERE id = ?;
 ```
 
-#### 4. Contoh Alur Perhitungan Mutasi Saldo Update & Pindah Buku
+#### 4. Daftar Variabel & Fungsinya (`TransactionController` & `TransaksiService`)
+- `$uid` / `$actor` = ID integer user pencatat transaksi dan email aktor untuk audit log.
+- `$bukuTabunganId` / `$oldBukuId` = ID buku tabungan tujuan transaksi saat ini dan ID buku sebelumnya saat update/pindah buku.
+- `$anggaranId` / `$oldAnggaranId` = ID anggaran terkait (`null` jika memilih pos `'Bebas'`), serta ID anggaran lama sebelum diedit.
+- `$kategoriId` = ID kategori pengeluaran (`tb_kategori`, baik master maupun kustom milik user/pemilik buku).
+- `$tanggalRaw` / `$tanggal` = input tanggal transaksi (`YYYY-MM-DD`, divalidasi tidak melebihi tanggal hari ini dan tidak mendahului bulan pembuatan pos anggaran bila memilih anggaran tertentu).
+- `$keterangan` = deskripsi transaksi pengeluaran yang diinput user.
+- `$nominal` / `$oldNominal` = nominal pengeluaran baru (`> 0`) dan nominal sebelumnya untuk menghitung selisih koreksi saldo (`$delta = $oldNominal - $nominal`).
+- `$prioritas` = kategori prioritas transaksi (`'Kebutuhan'` atau `'Keinginan'`).
+- `$targetFolder` / `$file` / `$buktiPath` / `$oldBukti` = lokasi penyimpanan privat (`private/receipts/{uid}/{YYYY-MM}`), file unggahan struk, path relatif struk baru, dan path struk lama yang dihapus saat diganti/dihapus.
+- `$idsToLock` / `$lockedBooks` = daftar ID `[bukuLama, bukuBaru]` yang diurutkan ascending (`sort()`) sebelum `FOR UPDATE` untuk mencegah *deadlock*.
+- `$newNotifications` = daftar notifikasi baru hasil evaluasi otomatis `NotificationService::evaluateBudget()` bila transaksi tercatat di bulan berjalan.
+
+#### 5. Contoh Alur Perhitungan Mutasi Saldo Update & Pindah Buku
 - Transaksi ID #55 tercatat di **Buku A** (`saldo_saat_ini = Rp 1.000.000`) sebesar `Rp 100.000`.
 - **Skenario 1 (Buku sama, ubah nominal jadi `Rp 250.000`):** $\Delta = 100.000 - 250.000 = -150.000$ → `saldo_saat_ini` Buku A menjadi `1.000.000 - 150.000` = **Rp 850.000**.
 - **Skenario 2 (Pindah ke Buku B yang bersaldo `Rp 500.000`, nominal `Rp 200.000`):** kedua baris buku dikunci `FOR UPDATE` (`id IN (A, B)`), Buku A dipulihkan `+100.000` = **Rp 1.100.000**, Buku B dipotong `-200.000` = **Rp 300.000**. Jika saldo Buku B kurang, seluruh perubahan di-rollback.
@@ -822,10 +931,20 @@ WHERE (<bookCond>) AND t.keterangan LIKE ? ESCAPE '\\'
 ORDER BY t.tanggal_transaksi DESC, t.id DESC LIMIT ?;
 ```
 - **Formula Label Ringkas (`KalenderFormat::labelK`):**
-  - Jika $\text{total} < 1000$: angka bulat (`round($total)`).
-  - Jika $\ge 1000$: `number_format(floor($total / 1000), 0, ',', '.') . 'k'` (contoh `Rp 1.250.000` → `1.250k`, `Rp 32.400` → `32k`).
-- **Formula Level Heatmap (`KalenderFormat::level`):** $0$ jika total $= 0$; jika $> 0$, rasio $r = \text{total} / \text{maxHarian}$ dipetakan ke level $1$ ($r \le 0.25$), $2$ ($r \le 0.50$), $3$ ($r \le 0.75$), atau $4$ ($r > 0.75$).
+  - Jika $\text{nominal} \le 0$: string kosong `''`; jika $1 \le \text{nominal} < 1000$: `'<1k'`.
+  - Jika $\ge 1000$: `number_format((int) round($nominal / 1000, 0, PHP_ROUND_HALF_UP), 0, ',', '.') . 'k'` (contoh `Rp 1.250.000` → `1.250k`, `Rp 32.400` → `32k`).
+- **Formula Level Heatmap (`KalenderFormat::level`):** $0$ jika $\text{total} \le 0$; jika $> 0$, $\text{level} = \max\left(1,\ \min\left(4,\ \left\lceil \dfrac{\text{total}}{\text{maxHarian}} \times 4 \right\rceil\right)\right)$.
 - **Rata-Rata Harian:** bulan berjalan membagi dengan hari berjalan ($\max(1, \text{day})$); bulan lampau membagi dengan jumlah hari kalender bulan tersebut (`28..31`).
+
+#### 3. Daftar Variabel & Fungsinya (`DailyExpenseService`, `KalenderFormat`, & `SkorBulananService`)
+- `$periode` / `$currentKey` = bulan kalender yang diminta (`YYYY-MM`) dan bulan kalender berjalan saat ini.
+- `$bulanLampau` = boolean `true` jika `$periode < $currentKey` (mengambil snapshot beku dari `tb_skor_bulanan`).
+- `$hariDalamBulan` / `$elapsedDays` = total hari pada bulan `$periode` (`28..31`), serta pembagi rata-rata harian (`$hariDalamBulan` untuk bulan lampau atau hari ke-$today untuk bulan berjalan).
+- `$dailyAgg` / `$hari` = agregasi total nominal dan jumlah transaksi per tanggal, beserta format ringkas `label_k` dan intensitas `level` (`0..4`).
+- `$maxHarian` / `$hariTerboros` = nominal pengeluaran harian tertinggi pada bulan tersebut dan tanggal/total hari paling boros.
+- `$totalBulan` / `$rataRataHarian` = total pengeluaran sebulan penuh dan rata-rata pengeluaran per hari (`round($totalBulan / $elapsedDays)`).
+- `$skorBulan` / `$snap` = snapshot skor finansial bulan lampau (`skor`, `status`, `keyakinan`, `rincian`) dari `tb_skor_bulanan`.
+- `$q` / `$escaped` / `$pattern` / `$limit` = kata kunci pencarian lintas bulan (min. 2 karakter), string yang sudah di-escape wildcard SQL (`\%`, `\_`), pola `LIKE`, dan batas jumlah hasil (`1..20`).
 
 ---
 
@@ -840,6 +959,12 @@ ORDER BY t.tanggal_transaksi DESC, t.id DESC LIMIT ?;
 #### 2. Kode & Query (`CustomCategoryController.php`)
 - `store()`: cek duplikat terhadap kategori global (`user_id IS NULL`) dan kategori kustom milik user (`user_id = $uid`), lalu `Kategori::create(['user_id' => $uid, 'nama_kategori' => $nama, 'jenis_kategori' => 'kustom'])`.
 - `destroy()`: wajib `jenis_kategori === 'kustom'` dan `user_id === $uid` (`403` jika kategori master atau milik user lain).
+
+#### 3. Daftar Variabel & Fungsinya (`CustomCategoryController`)
+- `$uid` = ID integer pengguna aktif pemilik kategori kustom.
+- `$nama` = nama kategori kustom yang diinput user (`trim`).
+- `$exists` = hasil pengecekan duplikat apakah `$nama` sudah ada pada kategori global (`user_id IS NULL`) atau milik user sendiri (`user_id = $uid`).
+- `$kategori` = instance model `Kategori` yang akan dihapus (wajib `jenis_kategori === 'kustom'` dan `user_id === $uid`).
 
 ---
 
@@ -909,6 +1034,17 @@ $$\text{SaldoAkhirPeriode} = \text{SaldoAwalPeriode} + \sum \text{Pemasukan}(\te
   - Buku *Kas Harian* dibuat dengan `saldo_awal = Rp 1.000.000`. Sebelum periode (`< 2026-12-01`) ada pemasukan `Rp 500.000` dan pengeluaran `Rp 200.000` → $\text{SaldoAwalPeriode} = 1.000.000 + 500.000 - 200.000 = \mathbf{Rp\ 1.300.000}$.
   - Selama `2026-12-01..2026-12-23` ada pemasukan `Rp 750.000` dan pengeluaran `Rp 125.000` → $\text{SaldoAkhirPeriode} = 1.300.000 + 750.000 - 125.000 = \mathbf{Rp\ 1.925.000}$.
 
+#### 4. Daftar Variabel & Fungsinya (`TransactionController`, `ExcelExportService`, & `SkorBulananService`)
+- `$start` / `$end` (`$startStr` / `$endStr`) = rentang tanggal laporan (`YYYY-MM-DD`, default awal bulan berjalan s.d. hari ini).
+- `$rawBuku` / `$bukuId` = filter opsional ID buku tabungan (`null` berarti seluruh buku pribadi + kolaborasi diekspor).
+- `$incBefore` / `$expBefore` = akumulasi pemasukan dan pengeluaran sebelum `$startStr` untuk menghitung saldo pembuka periode laporan.
+- `$saldoAwal` / `$saldoAkhir` = saldo awal dan saldo akhir setiap buku pada periode laporan (`$saldoAwal = saldo_awal + $incBefore - $expBefore`).
+- `$bookTotalPemasukan` / `$bookTotalPengeluaran` = subtotal pemasukan dan pengeluaran satu buku pada rentang filter.
+- `$monthly` / `$yearly` / `$globalMonthly` / `$globalYearly` = array rekap subtotal pemasukan & pengeluaran per bulan (`YYYY-MM`) dan per tahun (`YYYY`) per buku maupun keseluruhan.
+- `$grandSaldoAwal` / `$grandPemasukan` / `$grandPengeluaran` / `$grandSaldoAkhir` = total agregat neraca seluruh buku untuk worksheet `Ringkasan Semua Buku`.
+- `$path` / `$filename` / `$csv` = path berkas sementara `.xlsx` hasil `OpenSpout\Writer\XLSX\Writer`, nama file unduhan, dan string konten CSV ber-UTF-8 BOM.
+- `$rawYear` / `$year` / `$years` / `$months` = filter tahun rekapan (`2000..2100`), daftar tahun tersedia, dan array 12 bulan (Januari–Desember) pada kartu *Your Money Trail*.
+
 ---
 
 ## B.5 Halaman Notifikasi (`/notifications`)
@@ -937,6 +1073,14 @@ UPDATE tb_notifikasi SET is_read = 1 WHERE id = ? AND user_id = ?;
 DELETE FROM tb_notifikasi WHERE id = ? AND user_id = ?;
 ```
 
+### 3. Daftar Variabel & Fungsinya (`NotificationController` & `NotificationService`)
+- `$id` / `$notifId` / `$anggaranId` = ID integer notifikasi yang ditandai/dihapus dan ID pos anggaran yang sedang dievaluasi.
+- `$limit` / `$terpakai` / `$u` = limit efektif anggaran, total realisasi bulan berjalan, dan rasio pemakaian (`$terpakai / $limit`).
+- `$pace` = status laju anggaran bulan berjalan dari `BudgetPeriod::paceStatus()` (`'Kritis'` atau `'Waspada'`).
+- `$jenis` / `$judul` / `$pesan` = tipe peringatan (`BUDGET_100`, `BUDGET_80`, `BUDGET_KRITIS`, `BUDGET_WASPADA`), judul (maks. 120 karakter), dan isi pesan (maks. 500 karakter).
+- `$targetUsers` = daftar seluruh ID pengguna pemilik dan anggota kolaborasi buku tabungan (`BookAccessService::bookUserIds()`) yang menerima notifikasi secara idempoten.
+- `$inserted` = daftar notifikasi baru (`rowCount() === 1`) yang dikembalikan ke frontend untuk *toast* pop-up.
+
 ---
 
 ## B.6 Halaman Pengaturan Akun (`/settings`) & Fitur Chat (`/chat/*`)
@@ -955,6 +1099,14 @@ DELETE FROM tb_notifikasi WHERE id = ? AND user_id = ?;
 ### 2. Query & Aturan Keamanan
 - **`deleteAccount` (`AuthService::deleteAccount`):** menolak jika user adalah **super admin terakhir** (`is_super_admin = 1` dan `COUNT(*) <= 1`). Penghapusan dijalankan dalam transaksi berurutan (`tb_buku_tabungan_invitations`, `tb_buku_tabungan_members`, `tb_pemasukan`, `tb_notifikasi`, `tb_transaksi`, `tb_anggaran`, `tb_buku_tabungan`, `tb_tingkat_anggaran`, `tb_kategori`, `tb_skor_bulanan`, `tb_chat_messages`, lalu `tb_user`).
 - **Chat User:** `ChatController::resolveAdminTargetUserId()` memaksa `null` bila pengakses ber-role `'user'`, sehingga user tidak dapat mengintip atau mengirim chat ke riwayat user lain. `history()` mengambil maksimal **200 pesan terbaru** urut kronologis ASC.
+
+### 3. Daftar Variabel & Fungsinya (`AuthController`, `AuthService::deleteAccount`, `ChatController`, & `ChatService`)
+- `$user` / `$password` = model pengguna aktif saat update akun dan kata sandi baru opsional (di-hash via `Hash::make()` jika tidak kosong).
+- `$superCount` = jumlah akun berstatus `is_super_admin = 1`; menolak penghapusan akun bila `$superCount <= 1`.
+- `$useNestedSavepoint` = penanda penggunaan SQL `SAVEPOINT sp_del_account` saat penghapusan akun terurut berjalan.
+- `$role` / `$targetUserId` / `$conversationUserId` = peran akun aktif (`'user'`/`'admin'`), ID target percakapan (dipaksa `$sessionUserId` bagi `'user'` atau `$targetUserId` bagi `'admin'`).
+- `$message` / `$senderRole` / `$readerRole` = isi teks pesan (1..2000 karakter) dan peran pengirim/pembaca (`'user'`/`'admin'`) untuk filter `tb_chat_messages`.
+- `$limit` / `$updated` = batas riwayat chat terbaru (`1..200`) dan jumlah pesan yang berubah menjadi `is_read = 1`.
 
 ---
 
@@ -990,6 +1142,16 @@ FROM tb_anggaran a JOIN tb_buku_tabungan b ON a.buku_tabungan_id = b.id JOIN tb_
   - `average_health_score`: rata-rata pembulatan skor seluruh user yang memiliki skor $\neq \text{null}$.
   - `compliance_rate`: $\text{round}\left(\dfrac{\text{jumlah anggaran dengan terpakai} \le \text{limitEfektif}}{\text{total anggaran user}} \times 100\right)$ (`100%` jika 0 anggaran).
 
+### 3. Daftar Variabel & Fungsinya (`Admin\DashboardController` & `DashboardService::adminOverview`)
+- `$todayTrxCount` / `$totalTrx` = jumlah transaksi tercatat pada hari ini dan total keseluruhan transaksi sepanjang waktu.
+- `$userIds` / `$totalUsers` = daftar ID dan jumlah seluruh pengguna biasa (`role = 'user'`).
+- `$totalEcoBalance` = total saldo seluruh buku tabungan di ekosistem (dihitung 1 kali per buku agar tidak ganda akibat buku kolaborasi).
+- `$scores` / `$averageHealthScore` = kumpulan skor kesehatan user yang tidak `null` dan rata-rata pembulatannya.
+- `$budgets` / `$compliantCount` / `$complianceRate` = seluruh anggaran milik user biasa, jumlah anggaran dengan `terpakai <= limit_efektif`, dan persentase kepatuhan (`%`).
+- `$importanceComparison` = peta komparasi global `'Needs'` (`Kebutuhan`) vs `'Wants'` (`Keinginan`).
+- `$trendData` = array total pengeluaran ekosistem per tanggal selama 7 hari terakhir.
+- `$recentLogs` = 5 baris log audit terbaru dari `tb_system_logs`.
+
 ---
 
 ## C.2 Halaman Chat Admin (`/admin/chats`)
@@ -1000,6 +1162,11 @@ FROM tb_anggaran a JOIN tb_buku_tabungan b ON a.buku_tabungan_id = b.id JOIN tb_
 | `GET` | `/chat/conversations` | `ChatController@conversations` | `auth, admin` | `chat.conversations` |
 
 - Memuat daftar seluruh user dengan jumlah pesan masuk yang belum dibaca (`sender_role = 'user' AND is_read = 0`) serta mendukung balasan langsung dan `markRead` per `user_id` target.
+
+### Daftar Variabel & Fungsinya (`ChatController` & `ChatService::conversations`)
+- `$conversations` = daftar seluruh user (`role = 'user'`) dilengkapi pesan terakhir (`last_message`), waktu pesan terakhir (`last_message_at`), dan jumlah pesan belum dibaca (`unread_count`).
+- `$targetUserId` / `$rawUserId` = ID integer user tujuan yang divalidasi (`FILTER_VALIDATE_INT`, `>= 1`) oleh `resolveAdminTargetUserId()` saat admin membuka riwayat, mengirim balasan, atau menandai pesan sudah dibaca.
+- `$saved` / `$rows` = baris pesan baru yang tersimpan (`HTTP 201`) dan daftar maksimal 200 pesan riwayat percakapan.
 
 ---
 
@@ -1020,6 +1187,13 @@ FROM tb_anggaran a JOIN tb_buku_tabungan b ON a.buku_tabungan_id = b.id JOIN tb_
 UPDATE tb_user SET role = 'admin' WHERE id = ? AND role = 'user';
 ```
 
+### 3. Daftar Variabel & Fungsinya (`UserAuditController`, `DashboardService`, & `AdminRoleService`)
+- `$users` / `$result` = daftar seluruh user audit (`id`, `name`, `email`, `role`, `is_super_admin`, `balance`, `health_score`, `health_status`).
+- `$targetId` / `$targetUser` = ID dan data pengguna yang sedang diaudit ringkasannya atau akan dipromosikan menjadi admin.
+- `$summary` / `$totalBulanIni` / `$topCat` = ringkasan finansial user pada modal audit: total pengeluaran bulan berjalan, komparasi Kebutuhan (`$needs`) vs Keinginan (`$wants`), dan 1 kategori pengeluaran terbesar.
+- `$budgetRows` / `$totalBudgets` / `$compliantBudgets` / `$complianceRate` = status kepatuhan seluruh pos anggaran milik user yang diaudit.
+- `$actorId` / `$actor` / `$promoted` = ID dan data admin aktif yang diverifikasi `role = 'admin'` serta `is_super_admin === 1` sebelum mengangkat `$targetUser` menjadi admin.
+
 ---
 
 ## C.4 Halaman Kategori Master (`/admin/categories`)
@@ -1033,6 +1207,12 @@ UPDATE tb_user SET role = 'admin' WHERE id = ? AND role = 'user';
 - `store()`: membuat kategori global (`user_id = NULL`, `jenis_kategori = 'master'`) setelah memvalidasi tidak duplikat pada kategori master.
 - `destroy()`: admin dapat menghapus kategori pada daftar sistem dan menulis audit log ke `tb_system_logs`.
 
+### Daftar Variabel & Fungsinya (`MasterCategoryController`)
+- `$categories` = daftar seluruh kategori (`master` maupun `kustom`) yang ditampilkan di halaman Admin.
+- `$nama` = nama kategori master yang diinput admin (`trim`).
+- `$exists` = hasil cek apakah `$nama` sudah ada pada kategori master (`user_id IS NULL`).
+- `$kategori` = instance model `Kategori` yang dihapus oleh admin.
+
 ---
 
 ## C.5 Halaman Log Sistem (`/admin/logs`) & Ekspor SQL (`/admin/export-sql`)
@@ -1045,6 +1225,13 @@ UPDATE tb_user SET role = 'admin' WHERE id = ? AND role = 'user';
 - **`LogController@index()`:** menampilkan audit log terurut terbaru dengan pagination `SystemLog::orderByDesc('id')->paginate(10)->withQueryString()`.
 - **`DatabaseExportController@download()`:** melakukan streaming dump `.sql` (`SHOW CREATE TABLE` + `INSERT INTO`) untuk seluruh **14 tabel aplikasi** (`tb_user`, `tb_buku_tabungan`, `tb_tingkat_anggaran`, `tb_anggaran`, `tb_periode_anggaran`, `tb_kategori`, `tb_transaksi`, `tb_notifikasi`, `tb_skor_bulanan`, `tb_chat_messages`, `tb_system_logs`, `tb_pemasukan`, `tb_buku_tabungan_members`, `tb_buku_tabungan_invitations`).
 
+### Daftar Variabel & Fungsinya (`LogController` & `DatabaseExportController`)
+- `$logs` = hasil paginasi 10 baris per halaman dari model `SystemLog` urut `id` menurun.
+- `TABLES` (konstanta kelas) = daftar tetap 14 nama tabel aktif aplikasi yang disertakan dalam berkas dump `.sql`.
+- `$filename` = nama berkas ekspor berformat `dump_sisajejakuang_YYYYmmdd_His.sql`.
+- `$table` / `$createRow` / `$rows` = nama tabel yang sedang diproses, hasil `SHOW CREATE TABLE`, dan seluruh baris data tabel untuk disusun menjadi pernyataan `INSERT INTO`.
+- `$columns` / `$colSql` / `$escaped` / `$valArr` = daftar kolom tabel dan nilai baris yang di-*escape* via `$pdo->quote()` (atau `'NULL'`) sebelum di-stream ke unduhan.
+
 ---
 
 ## C.6 Halaman Panduan & Pengaturan Admin (`/admin/guide`, `/admin/settings`)
@@ -1055,3 +1242,8 @@ UPDATE tb_user SET role = 'admin' WHERE id = ? AND role = 'user';
 | `GET` | `/admin/settings` | `Admin\PageController@settings` | `auth, admin` | `admin.settings` |
 
 - `PageController@guide()` dan `settings()` merender komponen Inertia `Admin/Guide` dan `Admin/Settings` (menggunakan `AccountSettingsForm.vue` untuk update profil dan hapus akun admin dengan proteksi super admin terakhir).
+
+### Daftar Variabel & Fungsinya (`PageController` & `AuthController`)
+- `$user` = instance admin aktif (`$request->user()`) saat memperbarui profil (`name`, `email`, `password` opsional) atau menghapus akun pada `Admin/Settings`.
+- `$password` = string kata sandi baru (opsional; hanya meng-update `password` bila tidak kosong).
+- `$superCount` = hasil hitung `COUNT(*) FROM tb_user WHERE is_super_admin = 1` pada `AuthService::deleteAccount()` yang memblokir penghapusan bila admin aktif adalah super admin terakhir.

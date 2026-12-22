@@ -124,7 +124,7 @@ class AuthController extends Controller
             $request->session()->invalidate();
             $request->session()->regenerateToken();
 
-            $request->session()->flash('info', 'Akun berhasil dihapus.');
+            session()->flash('info', 'Akun berhasil dihapus.');
             return Inertia::location('/');
         }, 'Akun berhasil dihapus.', 'info');
     }
@@ -140,7 +140,7 @@ class AuthController extends Controller
         $request->session()->invalidate();
         $request->session()->regenerateToken();
 
-        $request->session()->flash('info', 'Logout berhasil.');
+        session()->flash('info', 'Logout berhasil.');
         return Inertia::location('/');
     }
 }

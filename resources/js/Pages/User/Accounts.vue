@@ -262,14 +262,14 @@ function budgetStyles(b) {
                     </div>
 
                     <div class="flex items-center gap-1.5 shrink-0">
-                        <button
+                        <!-- <button
                             type="button"
                             title="Bagikan / Anggota Buku"
                             class="p-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700"
                             @click="openShareModal(acc)"
                         >
                             <Users class="w-4 h-4" />
-                        </button>
+                        </button> -->
                         <button
                             v-if="canEditBook(acc)"
                             type="button"
