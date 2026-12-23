@@ -2,21 +2,19 @@
 // api/admin.php
 session_start();
 require_once __DIR__ . '/../config/db.php';
+require_once __DIR__ . '/../lib/autoload.php';
 
 header('Content-Type: application/json');
 
-function writeLog($pdo, $actor, $action, $status = 'success') {
-    try {
-        $stmt = $pdo->prepare("INSERT INTO tb_system_logs (actor, action, status) VALUES (?, ?, ?)");
-        $stmt->execute([$actor, $action, $status]);
-    } catch (Exception $e) {
-        // Abaikan error log agar tidak mengganggu response utama
-    }
+if (!isset($_SESSION['user_id'])) {
+    echo json_encode(['status' => 'error', 'message' => 'Unauthorized. Silakan login terlebih dahulu.']);
+    exit;
 }
 
-if (!isset($_SESSION['user_id']) || $_SESSION['role'] !== 'admin') {
-    // writeLog($pdo, $_SESSION['user_id'] ?? 'Unknown', 'access_denied', 'error');
-    echo json_encode(['status' => 'error', 'message' => 'Forbidden. Akses khusus Administrator.']);
+try {
+    $adminActor = AdminRoleService::requireAdminFromDb($pdo, (int) $_SESSION['user_id']);
+} catch (Throwable $e) {
+    echo json_encode(['status' => 'error', 'message' => $e->getMessage()]);
     exit;
 }
 
@@ -24,57 +22,35 @@ $action = $_GET['action'] ?? 'logs';
 
 try {
     if ($action === 'logs') {
-        // Ambil Log Audit Sistem
         $stmt = $pdo->query("SELECT * FROM tb_system_logs ORDER BY id DESC LIMIT 100");
-        $logs = $stmt->fetchAll();
-
-        echo json_encode(['status' => 'success', 'data' => $logs]);
+        echo json_encode(['status' => 'success', 'data' => $stmt->fetchAll()]);
         exit;
     }
 
-    elseif ($action === 'users') {
-        // Ambil Daftar Pengguna & Status Kesehatan Finansial
-        $stmt = $pdo->query("
-            SELECT 
-                u.id, 
-                u.name, 
-                u.email, 
-                COALESCE(SUM(b.saldo_saat_ini), 0) as balance, 
-                COALESCE(SUM(b.saldo_awal), 0) as initial,
-                (SELECT COALESCE(SUM(nominal), 0) FROM tb_transaksi WHERE user_id = u.id) as expense
-            FROM tb_user u 
-            LEFT JOIN tb_buku_tabungan b ON u.id = b.user_id 
-            WHERE u.role = 'user' 
-            GROUP BY u.id 
-            ORDER BY u.name ASC
-        ");
-        $users = $stmt->fetchAll();
-
-        $result = [];
-        foreach ($users as $u) {
-            $initial = (float) $u['initial'];
-            $expense = (float) $u['expense'];
-            $healthScore = $initial > 0 ? max(0, min(100, round((1 - ($expense / $initial)) * 100))) : 100;
-            
-            $result[] = [
-                'id' => $u['id'],
-                'name' => $u['name'],
-                'email' => $u['email'],
-                'balance' => (float) $u['balance'],
-                'health_score' => $healthScore
-            ];
-        }
-
+    if ($action === 'users') {
+        $result = DashboardService::adminUsers($pdo);
         echo json_encode(['status' => 'success', 'data' => $result]);
         exit;
     }
 
-    elseif ($action === 'user_summary') {
-        // Ringkasan AGREGAT finansial satu user — SENGAJA tidak mengembalikan
-        // daftar transaksi mentah (tanggal/keterangan/nominal per transaksi)
-        // demi menjaga privasi user. Admin hanya melihat pola, bukan detail belanja.
-        $targetId = $_GET['id'] ?? null;
-        if (!$targetId) {
+    if ($action === 'promote') {
+        $input = json_decode(file_get_contents('php://input'), true);
+        if (!is_array($input)) {
+            $input = $_POST;
+        }
+        $targetId = (int) ($input['id'] ?? $_GET['id'] ?? 0);
+        $promoted = AdminRoleService::promote($pdo, (int) $adminActor['id'], $targetId);
+        echo json_encode([
+            'status'  => 'success',
+            'message' => $promoted['name'] . ' berhasil diangkat menjadi admin.',
+            'data'    => $promoted,
+        ]);
+        exit;
+    }
+
+    if ($action === 'user_summary') {
+        $targetId = (int) ($_GET['id'] ?? 0);
+        if ($targetId <= 0) {
             echo json_encode(['status' => 'error', 'message' => 'ID user tidak ditemukan.']);
             exit;
         }
@@ -191,32 +167,38 @@ try {
         exit;
     }
 
-    elseif ($action === 'dump_sql') {
-        // Menghasilkan dynamic backup file SQL database
-        $tables = ['tb_user', 'tb_buku_tabungan', 'tb_anggaran', 'tb_kategori', 'tb_transaksi', 'tb_system_logs'];
-        
+    if ($action === 'dump_sql') {
+        $tables = [
+            'tb_user',
+            'tb_buku_tabungan',
+            'tb_tingkat_anggaran',
+            'tb_anggaran',
+            'tb_periode_anggaran',
+            'tb_kategori',
+            'tb_transaksi',
+            'tb_notifikasi',
+            'tb_skor_bulanan',
+            'tb_system_logs',
+        ];
+
         $sqlDump = "-- SisaJejakUang Database Dump\n";
         $sqlDump .= "-- Generated: " . date('Y-m-d H:i:s') . "\n";
-        $sqlDump .= "-- Host: 127.0.0.1\n\n";
+        $sqlDump .= "-- Host: 127.0.0.1:3307\n\n";
         $sqlDump .= "SET FOREIGN_KEY_CHECKS=0;\n\n";
 
         foreach ($tables as $table) {
-            // Dapatkan struktur tabel
-            $stmt = $pdo->query("SHOW CREATE TABLE `$table`");
+            $stmt = $pdo->query("SHOW CREATE TABLE `{$table}`");
             $row = $stmt->fetch();
-            $sqlDump .= "DROP TABLE IF EXISTS `$table`;\n";
+            $sqlDump .= "DROP TABLE IF EXISTS `{$table}`;\n";
             $sqlDump .= $row['Create Table'] . ";\n\n";
 
-            // Dapatkan data tabel
-            $stmt = $pdo->query("SELECT * FROM `$table`");
-            $rows = $stmt->fetchAll();
+            $stmtRows = $pdo->query("SELECT * FROM `{$table}`");
+            $rows = $stmtRows->fetchAll();
 
             if (count($rows) > 0) {
-                $sqlDump .= "INSERT INTO `$table` (";
-                
-                // Ambil daftar nama kolom
                 $columns = array_keys($rows[0]);
-                $sqlDump .= implode(', ', array_map(function($c) { return "`$c`"; }, $columns));
+                $sqlDump .= "INSERT INTO `{$table}` (";
+                $sqlDump .= implode(', ', array_map(static fn($c) => "`{$c}`", $columns));
                 $sqlDump .= ") VALUES\n";
 
                 $valArr = [];
@@ -224,34 +206,23 @@ try {
                     $escapedVals = [];
                     foreach ($columns as $col) {
                         $val = $r[$col];
-                        if ($val === null) {
-                            $escapedVals[] = "NULL";
-                        } else {
-                            // Escape data
-                            $escapedVals[] = $pdo->quote($val);
-                        }
+                        $escapedVals[] = $val === null ? 'NULL' : $pdo->quote((string) $val);
                     }
-                    $valArr[] = "(" . implode(', ', $escapedVals) . ")";
+                    $valArr[] = '(' . implode(', ', $escapedVals) . ')';
                 }
                 $sqlDump .= implode(",\n", $valArr) . ";\n\n";
             }
         }
         $sqlDump .= "SET FOREIGN_KEY_CHECKS=1;\n";
 
-        // Kembalikan file SQL sebagai unduhan attachment
         header('Content-Type: application/sql');
         header('Content-Disposition: attachment; filename="dump_sisajejakuang_' . date('Ymd_His') . '.sql"');
         header('Content-Length: ' . strlen($sqlDump));
-        
         echo $sqlDump;
         exit;
     }
 
-    else {
-        echo json_encode(['status' => 'error', 'message' => 'Action tidak dikenali.']);
-        exit;
-    }
-} catch (Exception $e) {
+    echo json_encode(['status' => 'error', 'message' => 'Action tidak dikenali.']);
+} catch (Throwable $e) {
     echo json_encode(['status' => 'error', 'message' => 'Gagal memproses data admin: ' . $e->getMessage()]);
-    exit;
 }
