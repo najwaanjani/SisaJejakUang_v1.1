@@ -54,9 +54,116 @@ try {
             echo json_encode(['status' => 'error', 'message' => 'ID user tidak ditemukan.']);
             exit;
         }
-        $summary = DashboardService::adminUserSummary($pdo, $targetId);
-        SystemLogger::write($pdo, (string) ($adminActor['name'] ?? 'Admin'), "Membuka ringkasan finansial user \"{$summary['name']}\".");
-        echo json_encode(['status' => 'success', 'data' => $summary]);
+
+        // Pastikan target adalah user biasa (bukan admin lain)
+        $stmtUser = $pdo->prepare("SELECT id, name, email FROM tb_user WHERE id = ? AND role = 'user'");
+        $stmtUser->execute([$targetId]);
+        $targetUser = $stmtUser->fetch();
+        if (!$targetUser) {
+            echo json_encode(['status' => 'error', 'message' => 'User tidak ditemukan.']);
+            exit;
+        }
+
+        // Total pengeluaran bulan ini
+        $stmtMonth = $pdo->prepare("
+            SELECT COALESCE(SUM(nominal), 0) as total
+            FROM tb_transaksi
+            WHERE user_id = ? AND MONTH(tanggal_transaksi) = MONTH(CURDATE()) AND YEAR(tanggal_transaksi) = YEAR(CURDATE())
+        ");
+        $stmtMonth->execute([$targetId]);
+        $totalBulanIni = (float) $stmtMonth->fetch()['total'];
+
+        // Breakdown Kebutuhan vs Keinginan (bulan ini)
+        $stmtPrio = $pdo->prepare("
+            SELECT prioritas, COALESCE(SUM(nominal), 0) as total
+            FROM tb_transaksi
+            WHERE user_id = ? AND MONTH(tanggal_transaksi) = MONTH(CURDATE()) AND YEAR(tanggal_transaksi) = YEAR(CURDATE())
+            GROUP BY prioritas
+        ");
+        $stmtPrio->execute([$targetId]);
+        $prioRows = $stmtPrio->fetchAll();
+        $needs = 0; $wants = 0;
+        foreach ($prioRows as $p) {
+            if ($p['prioritas'] === 'Kebutuhan') $needs = (float) $p['total'];
+            if ($p['prioritas'] === 'Keinginan') $wants = (float) $p['total'];
+        }
+
+        // Kategori pengeluaran terbesar (bulan ini)
+        $stmtTopCat = $pdo->prepare("
+            SELECT k.nama_kategori, SUM(t.nominal) as total
+            FROM tb_transaksi t
+            JOIN tb_kategori k ON t.kategori_id = k.id
+            WHERE t.user_id = ? AND MONTH(t.tanggal_transaksi) = MONTH(CURDATE()) AND YEAR(t.tanggal_transaksi) = YEAR(CURDATE())
+            GROUP BY k.id
+            ORDER BY total DESC
+            LIMIT 1
+        ");
+        $stmtTopCat->execute([$targetId]);
+        $topCat = $stmtTopCat->fetch();
+
+        // Skor kesehatan finansial (rumus sama seperti action=users)
+        $stmtHealth = $pdo->prepare("
+            SELECT 
+                COALESCE(SUM(b.saldo_awal), 0) as initial,
+                (SELECT COALESCE(SUM(nominal), 0) FROM tb_transaksi WHERE user_id = ?) as expense
+            FROM tb_buku_tabungan b WHERE b.user_id = ?
+        ");
+        $stmtHealth->execute([$targetId, $targetId]);
+        $h = $stmtHealth->fetch();
+        $initial = (float) $h['initial'];
+        $expense = (float) $h['expense'];
+        $healthScore = $initial > 0 ? max(0, min(100, round((1 - ($expense / $initial)) * 100))) : 100;
+
+        // Status kepatuhan anggaran (berapa dari total pos anggaran yang masih di bawah limit)
+        $stmtBudgets = $pdo->prepare("
+            SELECT a.id, a.batas_limit, COALESCE(SUM(t.nominal), 0) as terpakai
+            FROM tb_anggaran a
+            JOIN tb_buku_tabungan b ON a.buku_tabungan_id = b.id
+            LEFT JOIN tb_transaksi t ON t.anggaran_id = a.id
+            WHERE b.user_id = ?
+            GROUP BY a.id
+        ");
+        $stmtBudgets->execute([$targetId]);
+        $budgetRows = $stmtBudgets->fetchAll();
+        $totalBudgets = count($budgetRows);
+        $compliantBudgets = 0;
+        foreach ($budgetRows as $b) {
+            if ((float) $b['terpakai'] <= (float) $b['batas_limit']) $compliantBudgets++;
+        }
+        $complianceRate = $totalBudgets > 0 ? round(($compliantBudgets / $totalBudgets) * 100) : 100;
+
+        // Breakdown prioritas anggaran user (Primer, Sekunder, Tersier)
+        $stmtUserP = $pdo->prepare("
+            SELECT a.id, a.prioritas, a.batas_limit, COALESCE(SUM(t.nominal), 0) as spent
+            FROM tb_anggaran a
+            JOIN tb_buku_tabungan b ON a.buku_tabungan_id = b.id
+            LEFT JOIN tb_transaksi t ON t.anggaran_id = a.id
+            WHERE b.user_id = ?
+            GROUP BY a.id, a.prioritas, a.batas_limit
+        ");
+        $stmtUserP->execute([$targetId]);
+        $targetUserPBudgets = summarizeBudgetPriorities($stmtUserP->fetchAll());
+
+        // WAJIB: catat setiap kali admin membuka ringkasan finansial seorang user
+        writeLog($pdo, $_SESSION['name'] ?? 'Admin', "Membuka ringkasan finansial user \"{$targetUser['name']}\".");
+
+        echo json_encode([
+            'status' => 'success',
+            'data' => [
+                'name' => $targetUser['name'],
+                'email' => $targetUser['email'],
+                'total_bulan_ini' => $totalBulanIni,
+                'needs_total' => $needs,
+                'wants_total' => $wants,
+                'kategori_terbesar' => $topCat ? $topCat['nama_kategori'] : null,
+                'kategori_terbesar_total' => $topCat ? (float) $topCat['total'] : 0,
+                'health_score' => $healthScore,
+                'compliance_rate' => $complianceRate,
+                'total_budgets' => $totalBudgets,
+                'compliant_budgets' => $compliantBudgets,
+                'priority_budgets' => $targetUserPBudgets
+            ]
+        ]);
         exit;
     }
 

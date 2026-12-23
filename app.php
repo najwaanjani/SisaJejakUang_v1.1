@@ -195,6 +195,11 @@ if (!isset($_SESSION['chat_csrf_token'])) {
     $_SESSION['chat_csrf_token'] = bin2hex(random_bytes(32));
 }
 ?>
+<?php
+if (!isset($_SESSION['chat_csrf_token'])) {
+    $_SESSION['chat_csrf_token'] = bin2hex(random_bytes(32));
+}
+?>
 <!DOCTYPE html>
 <html lang="id">
 <head>
@@ -397,6 +402,20 @@ if (!isset($_SESSION['chat_csrf_token'])) {
                             <p class="text-xs font-bold text-slate-400 uppercase mb-1">Limit Efektif Bulan Ini</p>
                             <h3 id="u-stat-budget-used" class="text-2xl font-black text-emerald-600 tracking-tight">Rp 0</h3>
                         </div>
+                    </div>
+
+                    <!-- Ringkasan Prioritas Anggaran (Primer, Sekunder, Tersier) -->
+                    <div class="glass-card p-6 rounded-3xl shadow-sm mt-6 space-y-4">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                            <div>
+                                <h4 class="font-bold text-slate-800 text-sm flex items-center gap-2">
+                                    <i data-lucide="layers" class="w-4 h-4 text-indigo-600"></i> Alokasi Tingkat Prioritas Anggaran
+                                </h4>
+                                <p class="text-[11px] text-slate-400 font-medium">Distribusi pos anggaran Anda berdasarkan tingkat kepentingan Primer, Sekunder, dan Tersier.</p>
+                            </div>
+                            <button onclick="showUserPage('accounts')" class="text-[11px] font-bold text-indigo-600 hover:text-indigo-800 self-start sm:self-auto">Atur Prioritas &rarr;</button>
+                        </div>
+                        <div id="u-priority-budgets-grid" class="grid grid-cols-1 md:grid-cols-3 gap-4"></div>
                     </div>
                 </div>
 
@@ -764,6 +783,18 @@ if (!isset($_SESSION['chat_csrf_token'])) {
                         </div>
                     </div>
 
+                    <!-- SEBARAN PRIORITAS ANGGARAN EKOSISTEM -->
+                    <div class="glass-card p-6 rounded-3xl shadow-sm space-y-4">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                            <div>
+                                <h4 class="text-xs font-black text-slate-400 uppercase tracking-widest">Sebaran Prioritas Anggaran Ekosistem</h4>
+                                <p class="text-xs text-slate-500 font-medium">Akumulasi alokasi & pemakaian pos anggaran pengguna berdasarkan tingkat Primer, Sekunder, dan Tersier.</p>
+                            </div>
+                            <span class="text-[10px] bg-indigo-50 text-indigo-700 px-3 py-1 rounded-full font-bold uppercase tracking-wider self-start sm:self-auto">3 Tingkat Prioritas</span>
+                        </div>
+                        <div id="admin-priority-budgets-grid" class="grid grid-cols-1 md:grid-cols-3 gap-4"></div>
+                    </div>
+
                     <!-- BARIS GRAFIK TREN & COMPARISON -->
                     <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
                         <div class="lg:col-span-2 glass-card p-6 rounded-3xl shadow-sm">
@@ -944,6 +975,7 @@ if (!isset($_SESSION['chat_csrf_token'])) {
                         </section>
                     </div>
                 </div>
+
 
                 <!-- Admin Guide Page (PANDUAN ADMIN DIUPDATE) -->
                 <div id="a-page-guide" class="a-page hidden space-y-8">
@@ -1512,8 +1544,84 @@ if (!isset($_SESSION['chat_csrf_token'])) {
         // --- STRUK STATE ---
         let selectedReceiptBase64 = '';
 
-        // --- ACCORDION STATE (BUKU TABUNGAN) ---
+        // --- ACCORDION & PRIORITY FILTER STATE (BUKU TABUNGAN & ANGGARAN) ---
         let openBudgetsDropdowns = [];
+        let activeBudgetPriorityFilter = 'Semua';
+
+        const BUDGET_PRIORITY_ORDER = ['Primer', 'Sekunder', 'Tersier'];
+        const BUDGET_PRIORITY_META = {
+            Primer: {
+                label: 'Primer',
+                desc: 'Kebutuhan Pokok',
+                badgeClass: 'bg-indigo-100 text-indigo-700 border border-indigo-200',
+                barClass: 'bg-indigo-600',
+                cardClass: 'bg-indigo-50/50 border-indigo-100',
+                titleClass: 'text-indigo-900'
+            },
+            Sekunder: {
+                label: 'Sekunder',
+                desc: 'Penunjang',
+                badgeClass: 'bg-amber-100 text-amber-700 border border-amber-200',
+                barClass: 'bg-amber-500',
+                cardClass: 'bg-amber-50/50 border-amber-100',
+                titleClass: 'text-amber-900'
+            },
+            Tersier: {
+                label: 'Tersier',
+                desc: 'Gaya Hidup',
+                badgeClass: 'bg-purple-100 text-purple-700 border border-purple-200',
+                barClass: 'bg-purple-500',
+                cardClass: 'bg-purple-50/50 border-purple-100',
+                titleClass: 'text-purple-900'
+            }
+        };
+
+        function normalizeBudgetPriority(p) {
+            return BUDGET_PRIORITY_ORDER.includes(p) ? p : 'Primer';
+        }
+
+        function setBudgetPriorityFilter(filter) {
+            activeBudgetPriorityFilter = filter;
+            document.querySelectorAll('.prio-filter-btn').forEach(btn => {
+                const isSelected = btn.getAttribute('data-prio-filter') === filter;
+                btn.className = isSelected
+                    ? 'prio-filter-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-indigo-600 text-white transition-all'
+                    : 'prio-filter-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 transition-all';
+            });
+            renderUserAccounts();
+        }
+
+        function renderPrioritySummaryCards(summaryObj) {
+            return BUDGET_PRIORITY_ORDER.map(prio => {
+                const meta = BUDGET_PRIORITY_META[prio];
+                const stat = (summaryObj && summaryObj[prio]) ? summaryObj[prio] : { limit: 0, spent: 0, count: 0 };
+                const limit = Number(stat.limit || 0);
+                const spent = Number(stat.spent || 0);
+                const count = Number(stat.count || 0);
+                const perc = limit > 0 ? Math.min(100, Math.round((spent / limit) * 100)) : 0;
+                const isOver = limit > 0 && spent > limit;
+
+                return `
+                    <div class="${meta.cardClass} border rounded-2xl p-4 space-y-2.5">
+                        <div class="flex items-center justify-between">
+                            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase ${meta.badgeClass}">${meta.label}</span>
+                            <span class="text-[10px] font-bold text-slate-400">${count} Pos</span>
+                        </div>
+                        <div>
+                            <p class="text-[10px] font-semibold text-slate-400">${meta.desc}</p>
+                            <p class="text-sm font-black ${meta.titleClass}">${formatIDR(limit)}</p>
+                        </div>
+                        <div class="w-full bg-white h-1.5 rounded-full overflow-hidden border border-slate-100">
+                            <div class="h-full ${isOver ? 'bg-rose-500' : meta.barClass}" style="width: ${perc}%"></div>
+                        </div>
+                        <div class="flex justify-between text-[10px] font-bold ${isOver ? 'text-rose-600' : 'text-slate-500'}">
+                            <span>Pakai: ${formatIDR(spent)}</span>
+                            <span>${perc}%</span>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
 
         let adminUsersData = [];
         let adminLogsData = [];
@@ -1887,6 +1995,7 @@ if (!isset($_SESSION['chat_csrf_token'])) {
                         ? `<span id="admin-chat-nav-badge" class="${badgeVal > 0 ? 'flex' : 'hidden'} ml-auto min-w-[20px] h-5 px-1.5 rounded-full bg-rose-500 text-white text-[10px] font-black items-center justify-center">${badgeVal > 99 ? '99+' : badgeVal}</span>`
                         : '';
 
+
                     dockHtml += `
                         <button onclick="${p.action}" class="relative p-3 rounded-xl transition-all ${dockClass}" title="${esc(p.name)}">
                             <i data-lucide="${p.icon}" class="w-5 h-5"></i>
@@ -2207,6 +2316,7 @@ if (!isset($_SESSION['chat_csrf_token'])) {
                 }
             }, 5000);
         }
+
 
         function downloadSQLScript() {
             window.open('api/admin.php?action=dump_sql', '_blank');
@@ -3352,6 +3462,17 @@ if (!isset($_SESSION['chat_csrf_token'])) {
                                         <button type="button" data-action="edit-budget" data-acc-id="${acc.id}" data-budget-id="${b.id}" class="min-h-[44px] min-w-[44px] text-slate-500 hover:text-indigo-600 text-xs font-black transition-colors px-2 flex items-center justify-center">Edit</button>
                                         <button type="button" data-action="delete-budget" data-acc-id="${acc.id}" data-budget-id="${b.id}" class="min-h-[44px] min-w-[44px] text-slate-500 hover:text-rose-600 text-xs font-black transition-colors px-2 flex items-center justify-center">Hapus</button>
                                     </div>
+                                    <div class="w-full bg-slate-200 h-1.5 rounded-full overflow-hidden">
+                                        <div class="h-full ${progressBgClass}" style="width: ${usagePerc}%"></div>
+                                    </div>
+                                    <div class="flex justify-between text-[9px] font-bold ${textBadgeClass}">
+                                        <span>Pakai: ${formatIDR(spent)}</span>
+                                        <span>Limit: ${formatIDR(b.limit)}</span>
+                                    </div>
+                                    <div class="flex justify-between items-center text-[8px] text-slate-400">
+                                        <span>Dibuat: ${formatDate(b.createdAt)}</span>
+                                    </div>
+                                    ${isLowBudget ? `<div class="text-[8px] text-rose-600 font-extrabold uppercase tracking-wide">Sisa saku tipis (&lt;10%)!</div>` : ''}
                                 </div>
                                 <div class="w-full bg-slate-200 h-1.5 rounded-full overflow-hidden">
                                     <div class="h-full ${progressBgClass}" style="width: ${usagePerc}%"></div>
@@ -4454,6 +4575,23 @@ if (!isset($_SESSION['chat_csrf_token'])) {
                         <div class="bg-rose-500 h-full" style="width:${wantsPerc}%"></div>
                     </div>
                 </div>
+
+                ${d.priority_budgets ? `
+                <div class="space-y-2 pt-1">
+                    <span class="text-[9px] text-slate-400 font-black uppercase">Alokasi Prioritas Anggaran</span>
+                    <div class="grid grid-cols-3 gap-2">
+                        ${BUDGET_PRIORITY_ORDER.map(p => {
+                            const meta = BUDGET_PRIORITY_META[p];
+                            const item = d.priority_budgets[p] || { limit: 0, spent: 0, count: 0 };
+                            return `
+                                <div class="${meta.cardClass} border rounded-xl p-2 text-center">
+                                    <span class="text-[9px] font-black uppercase block">${meta.label} (${item.count})</span>
+                                    <span class="text-[10px] font-bold text-slate-700 block">${formatIDR(item.limit)}</span>
+                                </div>
+                            `;
+                        }).join('')}
+                    </div>
+                </div>` : ''}
 
                 ${d.kategori_terbesar ? `
                 <div class="text-xs text-slate-500">
