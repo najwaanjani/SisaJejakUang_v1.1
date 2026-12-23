@@ -1,16 +1,19 @@
 <?php
 session_start();
 require_once __DIR__ . '/../config/db.php';
+require_once __DIR__ . '/../lib/autoload.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
-function chatRespond($statusCode, array $payload) {
+function chatRespond(int $statusCode, array $payload): void
+{
     http_response_code($statusCode);
     echo json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     exit;
 }
 
-function chatRequireMethod($method) {
+function chatRequireMethod(string $method): void
+{
     if ($_SERVER['REQUEST_METHOD'] !== $method) {
         header('Allow: ' . $method);
         chatRespond(405, ['status' => 'error', 'message' => 'Metode permintaan tidak diizinkan.']);
@@ -27,12 +30,13 @@ try {
         chatRespond(401, ['status' => 'error', 'message' => 'Sesi login tidak valid.']);
     }
 
-    $stmt = $pdo->prepare('SELECT role FROM tb_user WHERE id = ?');
+    $stmt = $pdo->prepare('SELECT role FROM tb_user WHERE id = ? LIMIT 1');
     $stmt->execute([$sessionUserId]);
     $currentRole = $stmt->fetchColumn();
     if (!in_array($currentRole, ['user', 'admin'], true)) {
         chatRespond(401, ['status' => 'error', 'message' => 'Sesi login tidak valid.']);
     }
+    $_SESSION['role'] = $currentRole;
 
     $action = $_GET['action'] ?? '';
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -54,88 +58,44 @@ try {
         if (!isset($input['message']) || !is_string($input['message'])) {
             chatRespond(422, ['status' => 'error', 'message' => 'Pesan harus berupa teks.']);
         }
-        $message = trim($input['message']);
-        if ($message === '' || mb_strlen($message, 'UTF-8') > 2000) {
-            chatRespond(422, ['status' => 'error', 'message' => 'Pesan wajib diisi dan maksimal 2.000 karakter.']);
-        }
-
+        $targetUserId = null;
         if ($currentRole === 'admin') {
-            $userId = filter_var($input['user_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
-            if (!$userId) {
+            $parsedId = filter_var($input['user_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            if (!$parsedId) {
                 chatRespond(422, ['status' => 'error', 'message' => 'Pengguna tujuan tidak valid.']);
             }
-        } else {
-            $userId = $sessionUserId;
+            $targetUserId = (int) $parsedId;
         }
-
-        $stmt = $pdo->prepare("SELECT id FROM tb_user WHERE id = ? AND role = 'user'");
-        $stmt->execute([$userId]);
-        if (!$stmt->fetchColumn()) {
-            chatRespond(404, ['status' => 'error', 'message' => 'Percakapan pengguna tidak ditemukan.']);
-        }
-
-        $stmt = $pdo->prepare('INSERT INTO tb_chat_messages (user_id, sender_role, message) VALUES (?, ?, ?)');
-        $stmt->execute([$userId, $currentRole, $message]);
-        $messageId = (int) $pdo->lastInsertId();
-
-        $stmt = $pdo->prepare('SELECT id, user_id, sender_role, message, is_read, created_at FROM tb_chat_messages WHERE id = ?');
-        $stmt->execute([$messageId]);
-        chatRespond(201, ['status' => 'success', 'data' => $stmt->fetch()]);
+        $saved = ChatService::send($pdo, (int) $sessionUserId, $currentRole, $targetUserId, $input['message']);
+        chatRespond(201, ['status' => 'success', 'data' => $saved]);
     }
 
     if ($action === 'mark_read') {
         chatRequireMethod('POST');
+        $targetUserId = null;
         if ($currentRole === 'admin') {
-            $userId = filter_var($input['user_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
-            if (!$userId) {
+            $parsedId = filter_var($input['user_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            if (!$parsedId) {
                 chatRespond(422, ['status' => 'error', 'message' => 'Pengguna tidak valid.']);
             }
-        } else {
-            $userId = $sessionUserId;
+            $targetUserId = (int) $parsedId;
         }
-
-        $stmt = $pdo->prepare("SELECT id FROM tb_user WHERE id = ? AND role = 'user'");
-        $stmt->execute([$userId]);
-        if (!$stmt->fetchColumn()) {
-            chatRespond(404, ['status' => 'error', 'message' => 'Percakapan pengguna tidak ditemukan.']);
-        }
-
-        $senderRole = $currentRole === 'admin' ? 'user' : 'admin';
-        $stmt = $pdo->prepare('UPDATE tb_chat_messages SET is_read = 1 WHERE user_id = ? AND sender_role = ? AND is_read = 0');
-        $stmt->execute([$userId, $senderRole]);
-        chatRespond(200, ['status' => 'success', 'data' => ['updated' => $stmt->rowCount()]]);
+        $updated = ChatService::markRead($pdo, (int) $sessionUserId, $currentRole, $targetUserId);
+        chatRespond(200, ['status' => 'success', 'data' => ['updated' => $updated]]);
     }
 
     if ($action === 'history') {
         chatRequireMethod('GET');
+        $targetUserId = null;
         if ($currentRole === 'admin') {
-            $userId = filter_var($_GET['user_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
-            if (!$userId) {
+            $parsedId = filter_var($_GET['user_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            if (!$parsedId) {
                 chatRespond(422, ['status' => 'error', 'message' => 'Pengguna tidak valid.']);
             }
-        } else {
-            $userId = $sessionUserId;
+            $targetUserId = (int) $parsedId;
         }
-
-        $stmt = $pdo->prepare("SELECT id FROM tb_user WHERE id = ? AND role = 'user'");
-        $stmt->execute([$userId]);
-        if (!$stmt->fetchColumn()) {
-            chatRespond(404, ['status' => 'error', 'message' => 'Percakapan pengguna tidak ditemukan.']);
-        }
-
-        $stmt = $pdo->prepare('
-            SELECT id, user_id, sender_role, message, is_read, created_at
-            FROM (
-                SELECT id, user_id, sender_role, message, is_read, created_at
-                FROM tb_chat_messages
-                WHERE user_id = ?
-                ORDER BY id DESC
-                LIMIT 200
-            ) AS recent_messages
-            ORDER BY id ASC
-        ');
-        $stmt->execute([$userId]);
-        chatRespond(200, ['status' => 'success', 'data' => $stmt->fetchAll()]);
+        $rows = ChatService::history($pdo, (int) $sessionUserId, $currentRole, $targetUserId);
+        chatRespond(200, ['status' => 'success', 'data' => $rows]);
     }
 
     if ($action === 'unread') {
@@ -143,9 +103,8 @@ try {
         if ($currentRole !== 'user') {
             chatRespond(403, ['status' => 'error', 'message' => 'Akses khusus pengguna.']);
         }
-        $stmt = $pdo->prepare("SELECT COUNT(*) FROM tb_chat_messages WHERE user_id = ? AND sender_role = 'admin' AND is_read = 0");
-        $stmt->execute([$sessionUserId]);
-        chatRespond(200, ['status' => 'success', 'data' => ['unread_count' => (int) $stmt->fetchColumn()]]);
+        $count = ChatService::unreadForUser($pdo, (int) $sessionUserId);
+        chatRespond(200, ['status' => 'success', 'data' => ['unread_count' => $count]]);
     }
 
     if ($action === 'conversations') {
@@ -153,21 +112,14 @@ try {
         if ($currentRole !== 'admin') {
             chatRespond(403, ['status' => 'error', 'message' => 'Akses khusus administrator.']);
         }
-        $stmt = $pdo->query("
-            SELECT
-                u.id AS user_id,
-                u.name,
-                (SELECT m.message FROM tb_chat_messages m WHERE m.user_id = u.id ORDER BY m.id DESC LIMIT 1) AS last_message,
-                (SELECT m.created_at FROM tb_chat_messages m WHERE m.user_id = u.id ORDER BY m.id DESC LIMIT 1) AS last_message_at,
-                (SELECT COUNT(*) FROM tb_chat_messages m WHERE m.user_id = u.id AND m.sender_role = 'user' AND m.is_read = 0) AS unread_count
-            FROM tb_user u
-            WHERE u.role = 'user'
-            ORDER BY last_message_at DESC, u.name ASC
-        ");
-        chatRespond(200, ['status' => 'success', 'data' => $stmt->fetchAll()]);
+        chatRespond(200, ['status' => 'success', 'data' => ChatService::conversations($pdo)]);
     }
 
     chatRespond(404, ['status' => 'error', 'message' => 'Aksi chat tidak ditemukan.']);
+} catch (InvalidArgumentException $e) {
+    chatRespond(422, ['status' => 'error', 'message' => $e->getMessage()]);
+} catch (RuntimeException $e) {
+    chatRespond(404, ['status' => 'error', 'message' => $e->getMessage()]);
 } catch (Throwable $e) {
     error_log('Chat API error: ' . $e->getMessage());
     chatRespond(500, ['status' => 'error', 'message' => 'Chat tidak dapat diproses saat ini.']);

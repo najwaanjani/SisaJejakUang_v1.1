@@ -68,11 +68,17 @@ Pengelolaan snapshot beku skor bulanan pada `tb_skor_bulanan`.
 
 ### `lib/AdminRoleService.php`
 - `requireAdminFromDb(PDO $pdo, int $userId): array` — Verifikasi peran admin langsung dari `tb_user` dan sinkronisasi sesi.
-- `promoteToAdmin(PDO $pdo, int $actorId, string $actorEmail, int $targetUserId): array` — Mengangkat `user` menjadi `admin` khusus oleh `is_super_admin = 1` dan menulis audit log.
+- `promote(PDO $pdo, int $actorId, int $targetId): array` — Mengangkat `user` menjadi `admin` khusus oleh `is_super_admin = 1` dan menulis audit log.
+
+### `lib/ChatService.php`
+- `send(...)` — Menyimpan pesan chat baru (`user` ke admin atau `admin` ke user target `role='user'`) dengan panjang maksimal 2.000 karakter UTF-8.
+- `markRead(...)` — Menandai pesan dari pihak lawan pada satu percakapan sebagai sudah dibaca (`is_read = 1`).
+- `history(...)` — Mengambil maksimal 200 pesan terbaru secara kronologis (`ORDER BY id ASC`) untuk percakapan pengguna terkait.
+- `unreadForUser(...)` & `conversations(...)` — Menghitung badge belum dibaca pengguna serta menyusun daftar percakapan seluruh pengguna untuk administrator.
 
 ### `lib/NotificationService.php`, `lib/AuthService.php`, `lib/DashboardService.php`, `lib/SystemLogger.php`
 - `NotificationService` — Evaluasi 4 notifikasi unik per periode berjalan + CRUD baca/hapus milik user.
-- `AuthService` — `register()` aman (menolak `role != 'user'`) dan `deleteAccount()` yang menolak penghapusan `is_super_admin = 1` terakhir sebelum menghapus seluruh dependensi FK termasuk `tb_skor_bulanan`.
+- `AuthService` — `register()` aman (menolak `role != 'user'`) dan `deleteAccount()` yang menolak penghapusan `is_super_admin = 1` terakhir sebelum menghapus seluruh dependensi FK termasuk `tb_skor_bulanan` dan `tb_chat_messages`.
 - `DashboardService` — Statistik admin (`adminOverview`, `adminUsers` lengkap dengan `role` & `is_super_admin`, `adminUserSummary`) dan `userOverview`.
 - `SystemLogger` — Penulisan `tb_system_logs`.
 
@@ -88,17 +94,19 @@ Pengelolaan snapshot beku skor bulanan pada `tb_skor_bulanan`.
 | `api/anggaran.php` | `create`, `update`, `delete` melalui `AnggaranService` (mendukung `tingkat_id: null`). |
 | `api/transaksi.php` | `GET` (`list`, `action=calendar`, `action=search`, `action=receipt`) dan `POST` (`create`, `update`, `delete`). |
 | `api/notifikasi.php` | `list`, `unread_count`, `mark_read`, `mark_all_read`, `delete` melalui `NotificationService`. |
+| `api/chat.php` | Endpoint chat dua arah `send`, `mark_read`, `history`, `unread`, `conversations` melalui `ChatService` dengan verifikasi peran DB & proteksi CSRF `X-CSRF-Token`. |
 | `api/kesehatan_finansial.php` | `GET ?mode=me` memanggil `FinancialHealthService::forUser`. |
 | `api/dashboard.php` | `GET ?mode=user` dan `?mode=admin` (verifikasi `AdminRoleService::requireAdminFromDb`). |
 | `api/kategori.php` | Kategori master (admin terverifikasi DB via `AdminRoleService::requireAdminFromDb`) & kategori kustom user. |
-| `api/admin.php` | Endpoint khusus admin terverifikasi DB: `logs`, `users`, `user_summary`, `promote` (khusus `is_super_admin = 1`), dan `dump_sql` (mengekspor seluruh 10 tabel termasuk `tb_skor_bulanan`). |
+| `api/admin.php` | Endpoint khusus admin terverifikasi DB: `logs`, `users`, `user_summary`, `promote` (khusus `is_super_admin = 1`), dan `dump_sql` (mengekspor seluruh 11 tabel termasuk `tb_skor_bulanan` dan `tb_chat_messages`). |
 
 ---
 
 ## 3. Lapisan Database (`database/`)
 
-- [database/schema.sql](file:///c:/xampp/htdocs/sisajejakuang_v2/database/schema.sql) — Skema penuh 10 tabel (`tb_user` dengan `is_super_admin`, `tb_buku_tabungan`, `tb_tingkat_anggaran`, `tb_anggaran` dengan `tingkat_id NULL`, `tb_periode_anggaran`, `tb_kategori`, `tb_transaksi`, `tb_notifikasi`, `tb_skor_bulanan`, `tb_system_logs`).
+- [database/schema.sql](file:///c:/xampp/htdocs/sisajejakuang_v2/database/schema.sql) — Skema penuh 11 tabel (`tb_user` dengan `is_super_admin`, `tb_buku_tabungan`, `tb_tingkat_anggaran`, `tb_anggaran` dengan `tingkat_id NULL`, `tb_periode_anggaran`, `tb_kategori`, `tb_transaksi`, `tb_notifikasi`, `tb_skor_bulanan`, `tb_chat_messages`, `tb_system_logs`).
 - [database/migrations/003_perbaikan_v2.sql](file:///c:/xampp/htdocs/sisajejakuang_v2/database/migrations/003_perbaikan_v2.sql) — Migrasi idempoten v2 perbaikan (`tingkat_id` nullable, tabel `tb_skor_bulanan`, kolom `is_super_admin`).
+- [database/migrations/004_chat_messages.sql](file:///c:/xampp/htdocs/sisajejakuang_v2/database/migrations/004_chat_messages.sql) & [database/chat_messages.sql](file:///c:/xampp/htdocs/sisajejakuang_v2/database/chat_messages.sql) — Definisi tabel `tb_chat_messages`.
 - [database/seed_test.sql](file:///c:/xampp/htdocs/sisajejakuang_v2/database/seed_test.sql) — Seed uji contoh baku v2 §4.9 (nilai skor target **82 Sehat**).
 
 ---
@@ -109,10 +117,11 @@ Pengelolaan snapshot beku skor bulanan pada `tb_skor_bulanan`.
 |---|---|
 | **Keamanan & Utilitas** | `esc(str)` (`innerHTML` ter-escape di semua template), `safeSetText`, `safeSetHTML`, `formatIDR`, `formatDate`, `toLocalDateStr`, `showToast`, `setupDelegatedListeners`. |
 | **Autentikasi & Sesi** | `switchTab`, `handleAuthSubmit`, `handleEditAccountSubmit`, `handleLogout`, `handleDeleteAccount`. |
-| **Navigasi & Responsif** | `renderSidebars` (dock desktop, pane link, `#mobile-bottom-nav`, toggle `#mobile-fab-trx`, sinkronisasi `#mobile-top-header`), `switchRole`, `showUserPage`, `showAdminPage`, `openModal`, `closeModal`. |
+| **Navigasi & Responsif** | `renderSidebars` (dock desktop, pane link, `#mobile-bottom-nav`, toggle `#mobile-fab-trx` & `#mobile-admin-chat-btn`, sinkronisasi `#mobile-top-header`), `switchRole`, `showUserPage`, `showAdminPage`, `openModal`, `closeModal`. |
 | **Data Loader & State** | `loadData(targetRole)` (mengambil kategori, buku, transaksi, tingkat, notifikasi, skor kesehatan, dan data kalender `calendarMonth` dalam `Promise.all`), `saveAndRefresh`, `getMonthNameID`. |
 | **Dashboard User** | `renderUserDashboard` (skor v2, keyakinan data, catatan pelicinan/guardrail, kontribusi 3 indikator, top-3 penyebab turun, rekomendasi, komposisi 30 hari full-width tanpa grafik 7 hari user). |
 | **Tabungan, Anggaran & Tingkat** | `renderUserAccounts`, `openCreateAccountModal`, `openEditAccountModal`, `updateAccountBalancePreview`, `openAddBudgetModal`, `openEditBudgetModal`, `deleteBudget`, `openManageTiersModal`, `renderTiersTable`, `editTier`, `deleteTier`, `populateBudgetTierSelect` (default `Otomatis (Tersier)`). |
 | **Kalender, Transaksi & Buku Besar** | `loadExpenseCalendar`, `renderExpenseCalendar`, `shiftCalendarMonth`, `jumpCalendarMonth`, `resetCalendarToCurrentMonth`, `openCalendarDayModal` (bottom sheet `< md`), `openSnapshotSummaryModal`, `handleCalendarSearchInput`, `openNewTransactionModal`, `applyTrxDateBounds`, `handleTrxDateOrAccountChange`, `editTransaction`, `deleteTransaction`, `viewReceipt`, `renderUserLedger`, `viewLedgerDetails`, `previewLedgerPDF`, `downloadLedgerPDF`. |
 | **Notifikasi & Kategori** | `renderUserNotifications`, `markNotificationRead`, `markAllNotificationsRead`, `deleteNotification`, `renderUserCategoriesList`, `deleteUserCategory`. |
+| **Chat Pengguna ↔ Admin** | `chatApi`, `formatChatTimestamp`, `renderChatMessages`, `setChatBadge`, `refreshUserChat`, `toggleUserChat`, `loadAdminChatConversations`, `openAdminChat`, `refreshAdminChat`, `submitChatMessage`, `setupChatForms`, `startChatUpdates` (polling 5 detik). |
 | **Mode Admin** | `loadAdminEcosystemStats`, `renderAdminEcosystemStats` (termasuk `#admin-weekly-chart`), `loadAdminUsers`, `renderAdminUsersTable` (`roleBadgeHtml`, tombol `Jadikan Admin` untuk `is_super_admin`), `promoteUserToAdmin`, `openUserSummary`, `renderUserSummary`, `loadAdminLogs`, `downloadSQLScript`. |

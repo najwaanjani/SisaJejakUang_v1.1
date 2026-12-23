@@ -191,6 +191,9 @@ if (!$is_logged_in):
 <?php
 exit;
 endif;
+if (!isset($_SESSION['chat_csrf_token'])) {
+    $_SESSION['chat_csrf_token'] = bin2hex(random_bytes(32));
+}
 ?>
 <?php
 if (!isset($_SESSION['chat_csrf_token'])) {
@@ -293,6 +296,11 @@ if (!isset($_SESSION['chat_csrf_token'])) {
                     </div>
                 </div>
                 <div class="flex items-center gap-2 flex-shrink-0">
+                    <button id="mobile-admin-chat-btn" onclick="showAdminPage('chats')" class="hidden relative min-h-[44px] min-w-[44px] px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold flex items-center justify-center gap-1.5 border border-slate-200" title="Chat Pengguna" aria-label="Chat Pengguna">
+                        <i data-lucide="messages-square" class="w-4 h-4"></i>
+                        <span>Chat</span>
+                        <span id="mobile-admin-chat-badge" class="hidden absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-black items-center justify-center"></span>
+                    </button>
                     <button id="mobile-export-sql-btn" onclick="downloadSQLScript()" class="hidden min-h-[44px] px-3 rounded-xl bg-indigo-50 text-indigo-700 text-xs font-bold flex items-center gap-1.5 border border-indigo-100" title="Ekspor SQL">
                         <i data-lucide="download" class="w-4 h-4"></i>
                         <span>SQL</span>
@@ -450,7 +458,6 @@ if (!isset($_SESSION['chat_csrf_token'])) {
 
                 <!-- Halaman User: Accounts & Budgets -->
                 <div id="u-page-accounts" class="u-page hidden space-y-6">
-<<<<<<< HEAD
                     <div class="flex flex-wrap justify-between items-center gap-3">
                         <div>
                             <h2 class="text-2xl font-black text-slate-800">Buku Tabungan & Anggaran Spesifik</h2>
@@ -462,21 +469,6 @@ if (!isset($_SESSION['chat_csrf_token'])) {
                             </button>
                             <button onclick="openCreateAccountModal()" class="bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2.5 rounded-xl font-bold text-sm shadow-lg shadow-indigo-100 min-h-[44px]">Buat Buku Tabungan</button>
                         </div>
-=======
-                    <div class="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4">
-                        <div>
-                            <h2 class="text-2xl font-black text-slate-800">Buku Tabungan & Anggaran Spesifik</h2>
-                            <p class="text-xs text-slate-400 font-medium">Buat dompet tabungan, atur batas limit, dan sesuaikan tingkat prioritas anggaran (Primer, Sekunder, Tersier).</p>
-                        </div>
-                        <button onclick="openModal('modal-account')" class="bg-indigo-600 text-white px-5 py-2.5 rounded-xl font-bold text-sm shadow-lg shadow-indigo-100 self-start sm:self-auto">Buat Buku Tabungan</button>
-                    </div>
-                    <div class="flex flex-wrap items-center gap-2 bg-white p-2 rounded-2xl border border-slate-200 w-fit" id="budget-priority-filter-bar">
-                        <span class="text-[10px] font-black text-slate-400 uppercase tracking-wider px-2">Filter Prioritas:</span>
-                        <button type="button" onclick="setBudgetPriorityFilter('Semua')" data-prio-filter="Semua" class="prio-filter-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-indigo-600 text-white transition-all">Semua</button>
-                        <button type="button" onclick="setBudgetPriorityFilter('Primer')" data-prio-filter="Primer" class="prio-filter-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 transition-all">Primer</button>
-                        <button type="button" onclick="setBudgetPriorityFilter('Sekunder')" data-prio-filter="Sekunder" class="prio-filter-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 transition-all">Sekunder</button>
-                        <button type="button" onclick="setBudgetPriorityFilter('Tersier')" data-prio-filter="Tersier" class="prio-filter-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 transition-all">Tersier</button>
->>>>>>> 7b10251c7768d8ca3dc8d8bf300c60be290bd36a
                     </div>
                     <div id="u-accounts-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"></div>
                 </div>
@@ -956,79 +948,35 @@ if (!isset($_SESSION['chat_csrf_token'])) {
                     </div>
                 </div>
 
-<<<<<<< HEAD
-=======
-                <!-- ADMIN DATABASE AUDIT & SQL GENERATOR PAGE (TERINTEGRASI TOMBOL DOWNLOAD SQL) -->
-                <!-- <div id="a-page-database" class="a-page hidden space-y-6"> -->
-                    <!-- <div class="flex justify-between items-center">
-                        <div>
-                            <h2 class="text-2xl font-black text-slate-800">Database & SQL Generator Audit</h2>
-                            <p class="text-xs text-slate-400 font-medium">Bandingkan skema fisik database SQL dengan state objek data JSON yang aktif saat ini.</p>
-                        </div>
-                        <div class="flex gap-2">
-                            <button onclick="downloadSQLScript()" class="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2.5 rounded-xl font-bold text-xs flex items-center gap-1.5 shadow-lg shadow-indigo-150">
-                                <i data-lucide="download" class="w-4 h-4"></i> Unduh File SQL
-                            </button>
-                            <button onclick="loadRealSQLDump()" class="bg-slate-800 hover:bg-black text-white px-4 py-2.5 rounded-xl font-bold text-xs flex items-center gap-1.5 shadow-lg">
-                                <i data-lucide="terminal" class="w-4 h-4"></i> Muat Ulang Skrip SQL
-                            </button>
-                        </div>
-                    </div> -->
-
-                    <!-- <div class="grid grid-cols-1 lg:grid-cols-2 gap-6"> -->
-                        <!-- JSON State Inspector -->
-                        <!-- <div class="glass-card p-6 rounded-3xl space-y-4">
-                            <h4 class="font-bold text-slate-800 text-sm flex items-center gap-2">
-                                <i data-lucide="braces" class="text-emerald-500"></i> JSON Real-Time State Inspector
-                            </h4>
-                            <div class="bg-slate-900 rounded-2xl p-4 text-xs font-mono text-emerald-400 overflow-y-auto max-h-[450px]">
-                                <pre id="db-json-preview">Loading...</pre>
-                            </div>
-                        </div> -->
-
-                        <!-- DDL & INSERT Generator Panel -->
-                        <!-- <div class="glass-card p-6 rounded-3xl space-y-4">
-                            <div class="flex justify-between items-center">
-                                <h4 class="font-bold text-slate-800 text-sm flex items-center gap-2">
-                                    <i data-lucide="file-code" class="text-indigo-500"></i> SQL INSERT Script Generator
-                                </h4>
-                                <button onclick="copySQLScript()" class="text-xs text-indigo-600 hover:text-indigo-800 font-bold flex items-center gap-1">
-                                    <i data-lucide="copy" class="w-3.5 h-3.5"></i> Salin SQL
-                                </button>
-                            </div>
-                            <textarea id="db-sql-preview" readonly class="w-full h-[450px] bg-slate-900 text-amber-300 font-mono text-xs rounded-2xl p-4 resize-none outline-none focus:border-indigo-500"></textarea>
-                        </div> -->
-                    <!-- </div>
-                </div> -->
-
+                <!-- Admin Chat Pengguna Page -->
                 <div id="a-page-chats" class="a-page hidden space-y-6">
                     <header>
-                        <h2 class="text-3xl font-black text-slate-800">Chat Pengguna</h2>
-                        <p class="text-sm text-slate-500">Balas pesan pengguna secara langsung. Pesan tersimpan di database.</p>
+                        <h2 class="text-2xl md:text-3xl font-black text-slate-800">Chat Pengguna</h2>
+                        <p class="text-xs md:text-sm text-slate-500">Balas pesan pengguna secara langsung. Pesan tersimpan di database.</p>
                     </header>
-                    <div class="glass-card rounded-3xl overflow-hidden shadow-sm grid grid-cols-1 lg:grid-cols-[minmax(16rem,0.8fr)_minmax(0,1.7fr)] min-h-[32rem]">
+                    <div class="glass-card rounded-3xl overflow-hidden shadow-sm grid grid-cols-1 lg:grid-cols-[minmax(16rem,0.8fr)_minmax(0,1.7fr)] min-h-[28rem] lg:min-h-[32rem]">
                         <aside class="border-b lg:border-b-0 lg:border-r border-slate-200">
                             <div class="p-5 border-b border-slate-100">
                                 <h3 class="font-black text-slate-800">Pengguna</h3>
                             </div>
-                            <div id="admin-chat-conversations" class="max-h-[32rem] overflow-y-auto chat-scroll divide-y divide-slate-100">
+                            <div id="admin-chat-conversations" class="max-h-[16rem] lg:max-h-[32rem] overflow-y-auto chat-scroll divide-y divide-slate-100">
                                 <p class="p-5 text-sm text-slate-400">Memuat daftar pengguna...</p>
                             </div>
                         </aside>
                         <section class="min-w-0 flex flex-col">
-                            <div id="admin-chat-heading" class="px-5 py-4 border-b border-slate-100 font-black text-slate-700">Pilih pengguna untuk membuka percakapan</div>
-                            <div id="admin-chat-messages" class="flex-1 min-h-0 h-[24rem] overflow-y-auto chat-scroll p-5 space-y-3 bg-slate-50/70" aria-live="polite">
-                                <p class="text-sm text-slate-400 text-center mt-24">Percakapan akan tampil di sini.</p>
+                            <div id="admin-chat-heading" class="px-5 py-4 border-b border-slate-100 font-black text-slate-700 text-sm md:text-base">Pilih pengguna untuk membuka percakapan</div>
+                            <div id="admin-chat-messages" class="flex-1 min-h-0 h-[20rem] md:h-[24rem] overflow-y-auto chat-scroll p-4 md:p-5 space-y-3 bg-slate-50/70" aria-live="polite">
+                                <p class="text-sm text-slate-400 text-center mt-20">Percakapan akan tampil di sini.</p>
                             </div>
                             <form id="admin-chat-form" class="p-4 border-t border-slate-100 flex gap-3">
-                                <textarea id="admin-chat-input" rows="2" maxlength="2000" placeholder="Tulis balasan..." disabled required class="flex-1 resize-none rounded-2xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-indigo-500 disabled:bg-slate-100"></textarea>
-                                <button type="submit" disabled class="admin-chat-send self-end bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 text-white font-bold rounded-xl px-5 py-3">Kirim</button>
+                                <textarea id="admin-chat-input" rows="2" maxlength="2000" placeholder="Tulis balasan..." disabled required class="flex-1 min-w-0 resize-none rounded-2xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-indigo-500 disabled:bg-slate-100"></textarea>
+                                <button type="submit" disabled class="admin-chat-send self-end min-h-[44px] bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 text-white font-bold rounded-xl px-5 py-3">Kirim</button>
                             </form>
                         </section>
                     </div>
                 </div>
 
->>>>>>> 7b10251c7768d8ca3dc8d8bf300c60be290bd36a
+
                 <!-- Admin Guide Page (PANDUAN ADMIN DIUPDATE) -->
                 <div id="a-page-guide" class="a-page hidden space-y-8">
                     <header>
@@ -1044,9 +992,9 @@ if (!isset($_SESSION['chat_csrf_token'])) {
                             </p>
                         </div>
                         <div class="glass-card p-6 rounded-3xl border-l-4 border-sky-600 space-y-3">
-                            <h4 class="font-bold flex items-center gap-2"><i data-lucide="users" class="w-5 h-5 text-sky-600"></i> Audit Pengguna &amp; Pengangkatan Admin</h4>
+                            <h4 class="font-bold flex items-center gap-2"><i data-lucide="users" class="w-5 h-5 text-sky-600"></i> Audit Pengguna, Chat &amp; Pengangkatan Admin</h4>
                             <p class="text-xs text-slate-500 leading-relaxed">
-                                Tabel <b>Audit Pengguna</b> menampilkan lencana peran (<b>Super Admin</b>, <b>Admin</b>, <b>User</b>) dan status kesehatan finansial berbasis skor. Klik <b>Lihat Detail</b> untuk membuka ringkasan agregat tanpa transaksi individual. Khusus <b>Super Admin</b>, tombol <b>Jadikan Admin</b> tersedia pada baris pengguna biasa (<code>user</code>) untuk mengangkat menjadi admin dan tercatat otomatis di log sistem.
+                                Tabel <b>Audit Pengguna</b> menampilkan lencana peran (<b>Super Admin</b>, <b>Admin</b>, <b>User</b>) dan status kesehatan finansial berbasis skor. Klik <b>Lihat Detail</b> untuk membuka ringkasan agregat tanpa transaksi individual, dan gunakan menu <b>Chat Pengguna</b> untuk membalas pesan pengguna secara langsung (diperbarui tiap 5 detik). Khusus <b>Super Admin</b>, tombol <b>Jadikan Admin</b> tersedia pada baris pengguna biasa (<code>user</code>) untuk mengangkat menjadi admin dan tercatat otomatis di log sistem.
                             </p>
                         </div>
                         <div class="glass-card p-6 rounded-3xl border-l-4 border-amber-600 space-y-3">
@@ -1058,7 +1006,7 @@ if (!isset($_SESSION['chat_csrf_token'])) {
                         <div class="glass-card p-6 rounded-3xl border-l-4 border-rose-600 space-y-3">
                             <h4 class="font-bold flex items-center gap-2"><i data-lucide="database" class="w-5 h-5 text-rose-600"></i> Ekspor Database Asli (Live Dump)</h4>
                             <p class="text-xs text-slate-500 leading-relaxed">
-                                Tombol <b>Ekspor SQL</b> menghasilkan file <code>.sql</code> langsung dari seluruh tabel aktif saat ini (termasuk <code>tb_tingkat_anggaran</code>, <code>tb_periode_anggaran</code>, <code>tb_notifikasi</code>, <code>tb_skor_bulanan</code>, dan kolom <code>is_super_admin</code>), siap diimpor ke MySQL/MariaDB.
+                                Tombol <b>Ekspor SQL</b> menghasilkan file <code>.sql</code> langsung dari seluruh tabel aktif saat ini (termasuk <code>tb_tingkat_anggaran</code>, <code>tb_periode_anggaran</code>, <code>tb_notifikasi</code>, <code>tb_skor_bulanan</code>, <code>tb_chat_messages</code>, dan kolom <code>is_super_admin</code>), siap diimpor ke MySQL/MariaDB.
                             </p>
                         </div>
                     </div>
@@ -1117,7 +1065,6 @@ if (!isset($_SESSION['chat_csrf_token'])) {
         </main>
     </div>
 
-<<<<<<< HEAD
     <!-- BOTTOM NAVIGATION MOBILE (< 768px) -->
     <nav id="mobile-bottom-nav" class="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 px-1 py-1.5 grid grid-cols-5 gap-1 shadow-[0_-4px_20px_rgba(15,23,42,0.06)]">
         <!-- Diisi dinamis lewat JS -->
@@ -1128,35 +1075,33 @@ if (!isset($_SESSION['chat_csrf_token'])) {
         <i data-lucide="plus" class="w-6 h-6"></i>
     </button>
 
-    <!-- MODAL USER: BUAT / EDIT BUKU TABUNGAN (v2 B1) -->
-=======
     <?php if ($current_user['role'] === 'user'): ?>
-    <div class="fixed bottom-5 right-5 z-[80]">
-        <section id="user-chat-panel" class="hidden mb-3 w-[min(24rem,calc(100vw-2.5rem))] h-[min(34rem,calc(100vh-7rem))] bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden flex-col">
-            <header class="bg-blue-600 text-white px-5 py-4 flex items-center justify-between">
+    <!-- WIDGET CHAT PENGGUNA DENGAN ADMIN (Kanan Bawah Desktop & Mobile di atas FAB) -->
+    <div id="user-chat-widget" class="fixed bottom-36 right-4 md:bottom-6 md:right-6 z-[45] flex flex-col items-end">
+        <section id="user-chat-panel" class="hidden mb-3 w-[min(24rem,calc(100vw-2rem))] max-h-[min(30rem,calc(100vh-15rem))] md:h-[min(34rem,calc(100vh-7rem))] md:max-h-none bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden flex-col">
+            <header class="bg-blue-600 text-white px-5 py-4 flex items-center justify-between flex-shrink-0">
                 <div>
                     <h2 class="font-black">Chat dengan Admin</h2>
                     <p class="text-xs text-blue-100">Kami siap membantu Anda</p>
                 </div>
-                <button type="button" onclick="toggleUserChat(false)" aria-label="Tutup chat" class="p-2 rounded-full hover:bg-blue-700 text-xl leading-none">&times;</button>
+                <button type="button" onclick="toggleUserChat(false)" aria-label="Tutup chat" class="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full hover:bg-blue-700 text-xl leading-none">&times;</button>
             </header>
             <div id="user-chat-messages" class="flex-1 min-h-0 overflow-y-auto chat-scroll p-4 space-y-3 bg-slate-50" aria-live="polite">
-                <p class="text-sm text-slate-400 text-center mt-24">Memuat percakapan...</p>
+                <p class="text-sm text-slate-400 text-center mt-20">Memuat percakapan...</p>
             </div>
-            <form id="user-chat-form" class="p-3 border-t border-slate-100 flex items-end gap-2">
-                <textarea id="user-chat-input" rows="2" maxlength="2000" placeholder="Tulis pesan..." required class="flex-1 resize-none rounded-2xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-blue-500"></textarea>
-                <button type="submit" class="bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl px-4 py-3">Kirim</button>
+            <form id="user-chat-form" class="p-3 border-t border-slate-100 flex items-end gap-2 flex-shrink-0">
+                <textarea id="user-chat-input" rows="2" maxlength="2000" placeholder="Tulis pesan..." required class="flex-1 min-w-0 resize-none rounded-2xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-blue-500"></textarea>
+                <button type="submit" class="min-h-[44px] bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl px-4 py-3">Kirim</button>
             </form>
         </section>
-        <button type="button" onclick="toggleUserChat()" aria-label="Buka chat dengan Admin" class="relative w-14 h-14 rounded-full bg-blue-600 hover:bg-blue-700 text-white shadow-xl flex items-center justify-center transition-transform hover:scale-105">
+        <button type="button" id="user-chat-toggle-btn" onclick="toggleUserChat()" aria-label="Buka chat dengan Admin" class="relative w-14 h-14 min-w-[56px] min-h-[56px] rounded-full bg-blue-600 hover:bg-blue-700 text-white shadow-xl flex items-center justify-center transition-transform hover:scale-105">
             <i data-lucide="message-circle" class="w-6 h-6"></i>
-            <span id="user-chat-badge" class="hidden absolute -top-1 -right-1 min-w-5 h-5 px-1 rounded-full bg-rose-500 text-white text-[10px] font-black items-center justify-center"></span>
+            <span id="user-chat-badge" class="hidden absolute -top-1 -right-1 min-w-[20px] h-5 px-1 rounded-full bg-rose-500 text-white text-[10px] font-black items-center justify-center"></span>
         </button>
     </div>
     <?php endif; ?>
 
-    <!-- MODAL USER: BUAT BUKU TABUNGAN -->
->>>>>>> 7b10251c7768d8ca3dc8d8bf300c60be290bd36a
+    <!-- MODAL USER: BUAT / EDIT BUKU TABUNGAN (v2 B1) -->
     <div id="modal-account" class="fixed inset-0 z-[60] hidden flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
         <div class="bg-white rounded-[2rem] w-full max-w-lg max-h-[90vh] overflow-y-auto shadow-2xl p-4 md:p-8 space-y-6">
             <div class="flex justify-between items-center">
@@ -1198,21 +1143,10 @@ if (!isset($_SESSION['chat_csrf_token'])) {
                     <select id="add-budget-tingkat" class="w-full min-h-[44px] bg-slate-50 border border-slate-200 rounded-2xl px-5 py-3 font-bold outline-none focus:border-indigo-500"></select>
                 </div>
                 <div>
-<<<<<<< HEAD
                     <label class="block text-xs font-bold text-slate-400 uppercase mb-1">Batas Limit Dasar Bulanan (Rp)</label>
                     <input type="text" inputmode="numeric" id="add-budget-limit" placeholder="Masukkan nominal batas anggaran" required class="w-full bg-slate-50 border border-slate-200 rounded-2xl px-5 py-3 font-bold outline-none focus:border-indigo-500">
                 </div>
                 <button type="submit" class="w-full bg-indigo-600 text-white font-black py-4 rounded-2xl uppercase tracking-widest shadow-xl min-h-[44px]">Tambahkan Anggaran</button>
-=======
-                    <label class="block text-xs font-bold text-slate-400 uppercase mb-1">Tingkat Prioritas Anggaran</label>
-                    <select id="add-budget-priority" required class="w-full bg-slate-50 border border-slate-200 rounded-2xl px-5 py-3 font-bold outline-none focus:border-indigo-500">
-                        <option value="Primer">Primer (Kebutuhan Pokok / Wajib)</option>
-                        <option value="Sekunder">Sekunder (Kebutuhan Penunjang)</option>
-                        <option value="Tersier">Tersier (Gaya Hidup / Hiburan)</option>
-                    </select>
-                </div>
-                <button type="submit" class="w-full bg-indigo-600 text-white font-black py-4 rounded-2xl uppercase tracking-widest shadow-xl">Tambahkan Anggaran</button>
->>>>>>> 7b10251c7768d8ca3dc8d8bf300c60be290bd36a
             </form>
         </div>
     </div>
@@ -1477,7 +1411,15 @@ if (!isset($_SESSION['chat_csrf_token'])) {
         const CURRENT_USER_ID = <?= (int) $_SESSION['user_id'] ?>;
         const CURRENT_USER_IS_SUPER_ADMIN = <?= (int) ($_SESSION['is_super_admin'] ?? 0) ?>;
         const INITIAL_ROLE = <?= json_encode($_SESSION['role']) ?>;
+        const SESSION_ROLE = INITIAL_ROLE === 'admin' ? 'admin' : 'user';
+        const CHAT_CSRF_TOKEN = <?= json_encode($_SESSION['chat_csrf_token']) ?>;
         let currentRole = INITIAL_ROLE === 'admin' ? 'admin' : 'user';
+
+        // --- CHAT STATE ---
+        let currentAdminChatUserId = null;
+        let adminChatUsers = [];
+        let userChatOpen = false;
+        let chatPollInProgress = false;
 
         // --- KALENDER PENGELUARAN STATE ---
         let calendarMonth = null;
@@ -1493,7 +1435,6 @@ if (!isset($_SESSION['chat_csrf_token'])) {
         let editingBudgetId = null;
         let editingTierId = null;
 
-<<<<<<< HEAD
         // --- ESCAPE HTML (H2) ---
         function esc(str) {
             if (str === null || str === undefined) return '';
@@ -1583,16 +1524,6 @@ if (!isset($_SESSION['chat_csrf_token'])) {
                 }
             }, 150);
         });
-=======
-        // --- SESSION USER ID ---
-        const CURRENT_USER_ID = <?= json_encode((int) $_SESSION['user_id']) ?>;
-        const SESSION_ROLE = <?= json_encode($current_user['role']) ?>;
-        const CHAT_CSRF_TOKEN = <?= json_encode($_SESSION['chat_csrf_token']) ?>;
-        let currentAdminChatUserId = null;
-        let adminChatUsers = [];
-        let userChatOpen = false;
-        let chatPollInProgress = false;
->>>>>>> 7b10251c7768d8ca3dc8d8bf300c60be290bd36a
 
         // --- SORTING STATE ---
         let trxSortKey = 'date'; // 'date' atau 'amount'
@@ -1761,21 +1692,13 @@ if (!isset($_SESSION['chat_csrf_token'])) {
             setupReceiptUploadListener();
             setupLedgerListeners();
             setupCurrencyInputListeners();
-<<<<<<< HEAD
             setupDelegatedListeners();
+            setupChatForms();
 
             await loadData(currentRole);
             switchRole(currentRole);
-
-=======
-            
-            // Set role awal berdasarkan session PHP
-            const userRole = "<?= $_SESSION['role'] ?>";
-            switchRole(userRole === 'admin' ? 'admin' : 'user');
-            setupChatForms();
             startChatUpdates();
-            
->>>>>>> 7b10251c7768d8ca3dc8d8bf300c60be290bd36a
+
             const formEditUser = document.getElementById('form-edit-user-account');
             if (formEditUser) {
                 formEditUser.addEventListener('submit', (e) => handleEditAccountSubmit(e, 'user'));
@@ -1957,6 +1880,7 @@ if (!isset($_SESSION['chat_csrf_token'])) {
             const mobileFab = document.getElementById('mobile-fab-trx');
             const mobileSubtitle = document.getElementById('mobile-header-subtitle');
             const mobileExportBtn = document.getElementById('mobile-export-sql-btn');
+            const mobileAdminChatBtn = document.getElementById('mobile-admin-chat-btn');
             const mobileModeLabel = document.getElementById('mobile-mode-label');
 
             if (!dockMenu || !paneLinks) return;
@@ -1970,6 +1894,7 @@ if (!isset($_SESSION['chat_csrf_token'])) {
                 paneTitle.innerText = 'Menu Pengguna';
                 if (mobileSubtitle) mobileSubtitle.innerText = 'Menu Pengguna';
                 if (mobileExportBtn) mobileExportBtn.classList.add('hidden');
+                if (mobileAdminChatBtn) mobileAdminChatBtn.classList.add('hidden');
                 if (mobileModeLabel) mobileModeLabel.innerText = 'Ke Admin';
                 if (mobileFab) mobileFab.classList.remove('hidden');
 
@@ -2033,27 +1958,22 @@ if (!isset($_SESSION['chat_csrf_token'])) {
                 paneTitle.innerText = 'Menu Admin';
                 if (mobileSubtitle) mobileSubtitle.innerText = 'Menu Admin';
                 if (mobileExportBtn) mobileExportBtn.classList.remove('hidden');
+                if (mobileAdminChatBtn) mobileAdminChatBtn.classList.remove('hidden');
                 if (mobileModeLabel) mobileModeLabel.innerText = 'Ke User';
                 if (mobileFab) mobileFab.classList.add('hidden');
 
+                const adminUnreadTotal = Array.isArray(adminChatUsers)
+                    ? adminChatUsers.reduce((total, u) => total + Number(u.unread_count || 0), 0)
+                    : 0;
+
                 const adminPages = [
-<<<<<<< HEAD
                     { id: 'dashboard', name: 'Dashboard Global', shortName: 'Dashboard', icon: 'pie-chart', action: "showAdminPage('dashboard')", showOnMobile: true },
+                    { id: 'chats', name: 'Chat Pengguna', shortName: 'Chat', icon: 'messages-square', action: "showAdminPage('chats')", showOnMobile: false, badge: adminUnreadTotal },
                     { id: 'categories', name: 'Master Kategori', shortName: 'Kategori', icon: 'tags', action: "showAdminPage('categories')", showOnMobile: true },
                     { id: 'users', name: 'Audit Pengguna', shortName: 'Pengguna', icon: 'users', action: "showAdminPage('users')", showOnMobile: true },
                     { id: 'logs', name: 'Log Sistem', shortName: 'Log', icon: 'shield-alert', action: "showAdminPage('logs')", showOnMobile: true },
                     { id: 'guide', name: 'Panduan Admin', shortName: 'Panduan', icon: 'book-open', action: "showAdminPage('guide')", showOnMobile: false },
                     { id: 'settings', name: 'Pengaturan Akun', shortName: 'Akun', icon: 'settings', action: "showAdminPage('settings')", showOnMobile: true }
-=======
-                    { id: 'dashboard', name: 'Dashboard Global', icon: 'pie-chart', action: "showAdminPage('dashboard')" },
-                    { id: 'chats', name: 'Chat Pengguna', icon: 'messages-square', action: "showAdminPage('chats')" },
-                    { id: 'categories', name: 'Master Kategori', icon: 'tags', action: "showAdminPage('categories')" },
-                    { id: 'users', name: 'Audit Pengguna', icon: 'users', action: "showAdminPage('users')" },
-                    { id: 'logs', name: 'Log Sistem', icon: 'shield-alert', action: "showAdminPage('logs')" },
-                    // { id: 'database', name: 'Audit Tabel & SQL', icon: 'database', action: "showAdminPage('database')" },
-                    { id: 'guide', name: 'Panduan Admin', icon: 'book-open', action: "showAdminPage('guide')" },
-                    { id: 'settings', name: 'Pengaturan Akun', icon: 'settings', action: "showAdminPage('settings')" }
->>>>>>> 7b10251c7768d8ca3dc8d8bf300c60be290bd36a
                 ];
 
                 let activePage = 'dashboard';
@@ -2068,28 +1988,26 @@ if (!isset($_SESSION['chat_csrf_token'])) {
                     const isActive = p.id === activePage;
                     const dockClass = isActive ? 'bg-white text-indigo-600 shadow-md' : 'text-indigo-200 hover:bg-indigo-700 hover:text-white';
                     const linkClass = isActive ? 'bg-slate-100 text-indigo-600 shadow-sm' : 'text-slate-600 hover:bg-slate-50';
-<<<<<<< HEAD
                     const mobActive = isActive || (p.id === 'settings' && activePage === 'guide');
                     const mobClass = mobActive ? 'text-indigo-600 bg-indigo-50' : 'text-slate-500 hover:bg-slate-50';
-=======
-                    const chatBadge = p.id === 'chats' ? '<span id="admin-chat-nav-badge" class="hidden ml-auto min-w-5 h-5 px-1 rounded-full bg-rose-500 text-white text-[10px] font-black items-center justify-center"></span>' : '';
->>>>>>> 7b10251c7768d8ca3dc8d8bf300c60be290bd36a
+                    const badgeVal = Number(p.badge || 0);
+                    const chatBadgeHtml = p.id === 'chats'
+                        ? `<span id="admin-chat-nav-badge" class="${badgeVal > 0 ? 'flex' : 'hidden'} ml-auto min-w-[20px] h-5 px-1.5 rounded-full bg-rose-500 text-white text-[10px] font-black items-center justify-center">${badgeVal > 99 ? '99+' : badgeVal}</span>`
+                        : '';
+
 
                     dockHtml += `
-                        <button onclick="${p.action}" class="p-3 rounded-xl transition-all ${dockClass}" title="${esc(p.name)}">
+                        <button onclick="${p.action}" class="relative p-3 rounded-xl transition-all ${dockClass}" title="${esc(p.name)}">
                             <i data-lucide="${p.icon}" class="w-5 h-5"></i>
+                            ${p.id === 'chats' && badgeVal > 0 ? `<span class="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[11px] font-black flex items-center justify-center">${badgeVal > 99 ? '99+' : badgeVal}</span>` : ''}
                         </button>
                     `;
 
                     linksHtml += `
                         <button onclick="${p.action}" class="w-full text-left px-4 py-2.5 rounded-xl text-sm font-bold transition-all flex items-center gap-2.5 ${linkClass}">
                             <i data-lucide="${p.icon}" class="w-4 h-4"></i>
-<<<<<<< HEAD
                             <span>${esc(p.name)}</span>
-=======
-                            <span>${p.name}</span>
-                            ${chatBadge}
->>>>>>> 7b10251c7768d8ca3dc8d8bf300c60be290bd36a
+                            ${chatBadgeHtml}
                         </button>
                     `;
 
@@ -2128,6 +2046,9 @@ if (!isset($_SESSION['chat_csrf_token'])) {
 
             if (role === 'admin') {
                 showAdminPage('dashboard');
+                if (SESSION_ROLE === 'admin') {
+                    loadAdminChatConversations().catch(() => {});
+                }
             } else {
                 if (healthData === null) {
                     await loadData('user');
@@ -2162,19 +2083,14 @@ if (!isset($_SESSION['chat_csrf_token'])) {
             if (activePage) activePage.classList.remove('hidden');
 
             if (pid === 'categories') renderAdminMasterCategories();
-<<<<<<< HEAD
-=======
             if (pid === 'chats') {
                 loadAdminChatConversations().catch(error => showToast(error.message || 'Daftar chat gagal dimuat.', 'error'));
             }
-            if (pid === 'database') renderDatabaseInspector();
->>>>>>> 7b10251c7768d8ca3dc8d8bf300c60be290bd36a
             updateAdminData();
             renderSidebars();
         }
 
-<<<<<<< HEAD
-=======
+        // --- FITUR CHAT PENGGUNA <-> ADMIN ---
         async function chatApi(action, options = {}) {
             const method = options.method || 'GET';
             const fetchOptions = { method, headers: {} };
@@ -2206,7 +2122,7 @@ if (!isset($_SESSION['chat_csrf_token'])) {
             container.replaceChildren();
             if (!messages.length) {
                 const empty = document.createElement('p');
-                empty.className = 'text-sm text-slate-400 text-center mt-24';
+                empty.className = 'text-sm text-slate-400 text-center mt-20';
                 empty.textContent = 'Belum ada pesan. Mulai percakapan Anda.';
                 container.appendChild(empty);
                 return;
@@ -2255,7 +2171,10 @@ if (!isset($_SESSION['chat_csrf_token'])) {
             if (SESSION_ROLE !== 'admin') return;
             const users = await chatApi('conversations');
             adminChatUsers = users;
-            setChatBadge('admin-chat-nav-badge', users.reduce((total, user) => total + Number(user.unread_count || 0), 0));
+            const totalUnread = users.reduce((total, user) => total + Number(user.unread_count || 0), 0);
+            setChatBadge('admin-chat-nav-badge', totalUnread);
+            setChatBadge('mobile-admin-chat-badge', totalUnread);
+
             const list = document.getElementById('admin-chat-conversations');
             if (!list) return;
             list.replaceChildren();
@@ -2270,7 +2189,7 @@ if (!isset($_SESSION['chat_csrf_token'])) {
             users.forEach(user => {
                 const button = document.createElement('button');
                 button.type = 'button';
-                button.className = `w-full text-left p-4 hover:bg-slate-50 transition-colors ${Number(user.user_id) === Number(currentAdminChatUserId) ? 'bg-indigo-50' : ''}`;
+                button.className = `w-full text-left p-4 min-h-[44px] hover:bg-slate-50 transition-colors ${Number(user.user_id) === Number(currentAdminChatUserId) ? 'bg-indigo-50' : ''}`;
                 button.addEventListener('click', () => {
                     openAdminChat(Number(user.user_id)).catch(error => showToast(error.message || 'Percakapan gagal dimuat.', 'error'));
                 });
@@ -2282,7 +2201,7 @@ if (!isset($_SESSION['chat_csrf_token'])) {
                 top.appendChild(name);
                 if (Number(user.unread_count) > 0) {
                     const unread = document.createElement('span');
-                    unread.className = 'rounded-full bg-rose-500 text-white text-[10px] font-black px-2 py-1';
+                    unread.className = 'rounded-full bg-rose-500 text-white text-[10px] font-black px-2 py-0.5';
                     unread.textContent = String(user.unread_count);
                     top.appendChild(unread);
                 }
@@ -2326,6 +2245,7 @@ if (!isset($_SESSION['chat_csrf_token'])) {
         async function submitChatMessage(event, role) {
             event.preventDefault();
             const input = document.getElementById(role === 'user' ? 'user-chat-input' : 'admin-chat-input');
+            if (!input) return;
             const message = input.value.trim();
             if (!message) return;
             const body = { message };
@@ -2334,7 +2254,7 @@ if (!isset($_SESSION['chat_csrf_token'])) {
                 body.user_id = currentAdminChatUserId;
             }
             const submit = event.currentTarget.querySelector('button[type="submit"]');
-            submit.disabled = true;
+            if (submit) submit.disabled = true;
             try {
                 await chatApi('send', { method: 'POST', body });
                 input.value = '';
@@ -2343,7 +2263,7 @@ if (!isset($_SESSION['chat_csrf_token'])) {
             } catch (error) {
                 showToast(error.message || 'Pesan gagal dikirim.', 'error');
             } finally {
-                submit.disabled = false;
+                if (submit) submit.disabled = false;
             }
         }
 
@@ -2373,7 +2293,6 @@ if (!isset($_SESSION['chat_csrf_token'])) {
             if (SESSION_ROLE === 'user') {
                 refreshUserChat().catch(error => {
                     console.error('Gagal memuat notifikasi chat:', error);
-                    showToast(error.message || 'Notifikasi chat gagal dimuat.', 'error');
                 });
             }
             window.setInterval(async () => {
@@ -2382,8 +2301,13 @@ if (!isset($_SESSION['chat_csrf_token'])) {
                 try {
                     if (SESSION_ROLE === 'user') {
                         await refreshUserChat();
-                    } else if (currentRole === 'admin' && !document.getElementById('a-page-chats').classList.contains('hidden')) {
-                        await refreshAdminChat();
+                    } else if (SESSION_ROLE === 'admin' && currentRole === 'admin') {
+                        const chatPage = document.getElementById('a-page-chats');
+                        if (chatPage && !chatPage.classList.contains('hidden')) {
+                            await refreshAdminChat();
+                        } else {
+                            await loadAdminChatConversations();
+                        }
                     }
                 } catch (error) {
                     console.error('Gagal memperbarui chat:', error);
@@ -2393,49 +2317,7 @@ if (!isset($_SESSION['chat_csrf_token'])) {
             }, 5000);
         }
 
-        // --- DATABASE INSPECTOR & SQL GENERATOR ---
-        // Database Inspector SEKARANG menampilkan data ASLI dari server:
-        // - JSON preview: gabungan adminUsersData + adminLogsData + adminEcosystemData (semua real fetch)
-        // - SQL preview: TEKS DUMP ASLI dari api/admin.php?action=dump_sql (bukan rekonstruksi
-        //   manual di client yang sebelumnya salah nama kolom, seperti id_user/id_buku/id_kategori
-        //   padahal skema aslinya user_id/buku_tabungan_id/kategori_id).
-        function renderDatabaseInspector() {
-            const jsonView = document.getElementById('db-json-preview');
-            if (jsonView) {
-                jsonView.innerText = JSON.stringify({
-                    ringkasan_ekosistem: adminEcosystemData,
-                    daftar_pengguna: adminUsersData,
-                    log_aktivitas_terakhir: adminLogsData.slice(0, 10)
-                }, null, 2);
-            }
-            loadRealSQLDump();
-        }
 
-        async function loadRealSQLDump() {
-            const sqlPreview = document.getElementById('db-sql-preview');
-            if (!sqlPreview) return;
-            sqlPreview.value = 'Memuat dump SQL asli dari server...';
-            try {
-                const res = await fetch('api/admin.php?action=dump_sql');
-                const text = await res.text();
-                sqlPreview.value = text;
-            } catch (e) {
-                sqlPreview.value = '-- Gagal memuat dump SQL dari server.\n-- ' + e;
-                console.error('Gagal memuat dump SQL:', e);
-            }
-        }
-
-        function copySQLScript() {
-            const sqlPreview = document.getElementById('db-sql-preview');
-            if (sqlPreview) {
-                sqlPreview.select();
-                document.execCommand('copy');
-                showToast('Dump SQL asli berhasil disalin ke clipboard!', 'success');
-            }
-        }
-
-        // --- DOWNLOAD FILE SQL ASLI (langsung dari server, bukan rekonstruksi client) ---
->>>>>>> 7b10251c7768d8ca3dc8d8bf300c60be290bd36a
         function downloadSQLScript() {
             window.open('api/admin.php?action=dump_sql', '_blank');
             showToast('Mengunduh dump database asli dari server...', 'success');
@@ -2566,17 +2448,12 @@ if (!isset($_SESSION['chat_csrf_token'])) {
             document.getElementById('add-budget-id').value = '';
             document.getElementById('add-budget-name').value = '';
             document.getElementById('add-budget-limit').value = '';
-<<<<<<< HEAD
             populateBudgetTierSelect(null);
-=======
-            document.getElementById('add-budget-priority').value = 'Primer';
->>>>>>> 7b10251c7768d8ca3dc8d8bf300c60be290bd36a
             document.querySelector('#modal-add-budget h3').innerText = 'Tambah Anggaran Baru';
             document.querySelector('#form-add-budget button[type="submit"]').innerText = 'Tambahkan Anggaran';
             openModal('modal-add-budget');
         }
 
-<<<<<<< HEAD
         function openEditBudgetModal(accountId, budgetId) {
             const acc = accounts.find(a => a.id === accountId);
             const b = acc && acc.budgets ? acc.budgets.find(x => x.id === budgetId) : null;
@@ -2587,15 +2464,6 @@ if (!isset($_SESSION['chat_csrf_token'])) {
             document.getElementById('add-budget-name').value = b.name;
             document.getElementById('add-budget-limit').value = Number(b.limitBase).toLocaleString('id-ID');
             populateBudgetTierSelect(b.tingkatOtomatis ? null : b.tingkatId);
-=======
-        function openEditBudgetModal(accountId, budgetId, budgetName, budgetLimit, budgetPriority = 'Primer') {
-            editingBudgetId = budgetId;
-            document.getElementById('add-budget-account-id').value = accountId;
-            document.getElementById('add-budget-id').value = budgetId;
-            document.getElementById('add-budget-name').value = budgetName;
-            document.getElementById('add-budget-limit').value = Number(budgetLimit).toLocaleString('id-ID');
-            document.getElementById('add-budget-priority').value = normalizeBudgetPriority(budgetPriority);
->>>>>>> 7b10251c7768d8ca3dc8d8bf300c60be290bd36a
             document.querySelector('#modal-add-budget h3').innerText = 'Edit Anggaran';
             document.querySelector('#form-add-budget button[type="submit"]').innerText = 'Update Anggaran';
             openModal('modal-add-budget');
@@ -2994,11 +2862,7 @@ if (!isset($_SESSION['chat_csrf_token'])) {
             const accountId = parseInt(document.getElementById('add-budget-account-id').value, 10);
             const name = document.getElementById('add-budget-name').value.trim();
             const limit = getRawNumberValue('add-budget-limit');
-<<<<<<< HEAD
             const tingkatId = parseInt(document.getElementById('add-budget-tingkat').value, 10) || null;
-=======
-            const priority = normalizeBudgetPriority(document.getElementById('add-budget-priority').value);
->>>>>>> 7b10251c7768d8ca3dc8d8bf300c60be290bd36a
 
             if (!name || limit <= 0) return;
 
@@ -3015,11 +2879,7 @@ if (!isset($_SESSION['chat_csrf_token'])) {
                     buku_tabungan_id: accountId,
                     nama_anggaran: name,
                     batas_limit: limit,
-<<<<<<< HEAD
                     tingkat_id: tingkatId
-=======
-                    prioritas: priority
->>>>>>> 7b10251c7768d8ca3dc8d8bf300c60be290bd36a
                 };
 
                 if (editingBudgetId !== null) {
@@ -3509,7 +3369,6 @@ if (!isset($_SESSION['chat_csrf_token'])) {
             safeSetText('u-stat-needs', formatIDR(needs));
             safeSetText('u-stat-wants', formatIDR(wants));
 
-<<<<<<< HEAD
             // 2. Kartu Komposisi Pengeluaran 30 Hari per Tingkat
             const compCard = document.getElementById('u-composition-card');
             if (compCard) {
@@ -3522,46 +3381,6 @@ if (!isset($_SESSION['chat_csrf_token'])) {
                     const stackedHtml = `
                         <div class="w-full h-4 rounded-full overflow-hidden flex bg-slate-100">
                             ${komp.map((k, idx) => k.porsi > 0 ? `<div class="${palette[idx % palette.length]} h-full" style="width:${k.porsi}%" title="${esc(k.nama || k.tingkat || '')}: ${k.porsi}%"></div>` : '').join('')}
-=======
-            const userPriorityGrid = document.getElementById('u-priority-budgets-grid');
-            if (userPriorityGrid) {
-                const userPrioritySummary = {
-                    Primer: { limit: 0, spent: 0, count: 0 },
-                    Sekunder: { limit: 0, spent: 0, count: 0 },
-                    Tersier: { limit: 0, spent: 0, count: 0 }
-                };
-                accounts.forEach(acc => {
-                    (acc.budgets || []).forEach(b => {
-                        const p = normalizeBudgetPriority(b.priority);
-                        const spent = transactions
-                            .filter(t => t.accountId === acc.id && t.budgetId === b.id)
-                            .reduce((s, t) => s + t.amount, 0);
-                        userPrioritySummary[p].limit += b.limit;
-                        userPrioritySummary[p].spent += spent;
-                        userPrioritySummary[p].count += 1;
-                    });
-                });
-                userPriorityGrid.innerHTML = renderPrioritySummaryCards(userPrioritySummary);
-            }
-
-            const alertContainer = document.getElementById('u-dashboard-alerts');
-            if (alertContainer) {
-                let alertsHtml = '';
-
-                if (totalBudgetLimits > 0 && totalExpense > totalBudgetLimits && !dismissedAlerts.includes('limit-exceeded')) {
-                    alertsHtml += `
-                        <div class="bg-rose-50 border-l-4 border-rose-500 p-4 rounded-2xl flex items-start justify-between gap-3 shadow-sm mb-2">
-                            <div class="flex items-start gap-3">
-                                <div class="text-rose-500 mt-0.5"><i data-lucide="alert-triangle" class="w-5 h-5"></i></div>
-                                <div>
-                                    <h4 class="font-bold text-rose-800 text-sm">Pengeluaran Bulan Ini Berlebih!</h4>
-                                    <p class="text-xs text-rose-600 mt-0.5">Total pengeluaran Anda (${formatIDR(totalExpense)}) saat ini telah melampaui total batas anggaran yang direncanakan (${formatIDR(totalBudgetLimits)}).</p>
-                                </div>
-                            </div>
-                            <button onclick="dismissAlert('limit-exceeded')" class="text-rose-400 hover:text-rose-800 transition-colors p-1" title="Sembunyikan Peringatan">
-                                <i data-lucide="x" class="w-4 h-4"></i>
-                            </button>
->>>>>>> 7b10251c7768d8ca3dc8d8bf300c60be290bd36a
                         </div>
                     `;
                     const legendHtml = komp.map((k, idx) => {
@@ -3612,7 +3431,6 @@ if (!isset($_SESSION['chat_csrf_token'])) {
                 const isOpen = openBudgetsDropdowns.includes(acc.id);
                 let budgetsListHtml = '';
 
-<<<<<<< HEAD
                 if (acc.budgets && acc.budgets.length > 0) {
                     budgetsListHtml = acc.budgets.map(b => {
                         const spent = b.spent;
@@ -3643,45 +3461,6 @@ if (!isset($_SESSION['chat_csrf_token'])) {
                                     <div class="flex gap-1 flex-shrink-0">
                                         <button type="button" data-action="edit-budget" data-acc-id="${acc.id}" data-budget-id="${b.id}" class="min-h-[44px] min-w-[44px] text-slate-500 hover:text-indigo-600 text-xs font-black transition-colors px-2 flex items-center justify-center">Edit</button>
                                         <button type="button" data-action="delete-budget" data-acc-id="${acc.id}" data-budget-id="${b.id}" class="min-h-[44px] min-w-[44px] text-slate-500 hover:text-rose-600 text-xs font-black transition-colors px-2 flex items-center justify-center">Hapus</button>
-=======
-                if(acc.budgets && acc.budgets.length > 0) {
-                    const sortedBudgets = [...acc.budgets].sort((a, b) =>
-                        BUDGET_PRIORITY_ORDER.indexOf(normalizeBudgetPriority(a.priority)) -
-                        BUDGET_PRIORITY_ORDER.indexOf(normalizeBudgetPriority(b.priority))
-                    );
-                    const filteredBudgets = activeBudgetPriorityFilter === 'Semua'
-                        ? sortedBudgets
-                        : sortedBudgets.filter(b => normalizeBudgetPriority(b.priority) === activeBudgetPriorityFilter);
-
-                    if (filteredBudgets.length === 0) {
-                        budgetsListHtml = `<p class="text-xs text-slate-400 italic py-2">Tidak ada anggaran prioritas ${activeBudgetPriorityFilter}.</p>`;
-                    } else {
-                        budgetsListHtml = filteredBudgets.map(b => {
-                            const priority = normalizeBudgetPriority(b.priority);
-                            const meta = BUDGET_PRIORITY_META[priority];
-                            const spent = transactions
-                                .filter(t => t.accountId === acc.id && t.budgetId === b.id)
-                                .reduce((s, t) => s + t.amount, 0);
-                            const remaining = b.limit - spent;
-                            const isLowBudget = remaining < (0.1 * b.limit); 
-                            const usagePerc = Math.min(100, Math.round((spent / b.limit) * 100));
-
-                            const cardBgClass = isLowBudget ? 'bg-rose-50/75 border-rose-200 text-rose-800' : 'bg-slate-50 border-slate-100 text-slate-700';
-                            const progressBgClass = isLowBudget ? 'bg-rose-600' : meta.barClass;
-                            const textBadgeClass = isLowBudget ? 'text-rose-600' : 'text-slate-500';
-
-                            return `
-                                <div class="${cardBgClass} p-3 rounded-2xl border space-y-2 relative group/item">
-                                    <div class="flex justify-between items-center text-[10px] font-bold gap-2">
-                                        <span class="truncate flex items-center gap-1.5">
-                                            ${isLowBudget ? '⚠️' : ''} ${b.name}
-                                            <span class="px-1.5 py-0.5 rounded-md text-[8px] font-black uppercase ${meta.badgeClass}">${meta.label}</span>
-                                        </span>
-                                        <div class="flex gap-2 shrink-0">
-                                            <button onclick="openEditBudgetModal(${acc.id}, ${b.id}, '${b.name.replace(/'/g, "\\'")}', ${b.limit}, '${priority}')" class="text-slate-300 hover:text-indigo-500 text-[9px] font-black transition-colors">Edit</button>
-                                            <button onclick="deleteBudget(${acc.id}, ${b.id})" class="text-slate-300 hover:text-rose-500 text-[9px] font-black transition-colors">Hapus</button>
-                                        </div>
->>>>>>> 7b10251c7768d8ca3dc8d8bf300c60be290bd36a
                                     </div>
                                     <div class="w-full bg-slate-200 h-1.5 rounded-full overflow-hidden">
                                         <div class="h-full ${progressBgClass}" style="width: ${usagePerc}%"></div>
@@ -3695,7 +3474,6 @@ if (!isset($_SESSION['chat_csrf_token'])) {
                                     </div>
                                     ${isLowBudget ? `<div class="text-[8px] text-rose-600 font-extrabold uppercase tracking-wide">Sisa saku tipis (&lt;10%)!</div>` : ''}
                                 </div>
-<<<<<<< HEAD
                                 <div class="w-full bg-slate-200 h-1.5 rounded-full overflow-hidden">
                                     <div class="h-full ${progressBgClass}" style="width: ${usagePerc}%"></div>
                                 </div>
@@ -3708,11 +3486,6 @@ if (!isset($_SESSION['chat_csrf_token'])) {
                             </div>
                         `;
                     }).join('');
-=======
-                            `;
-                        }).join('');
-                    }
->>>>>>> 7b10251c7768d8ca3dc8d8bf300c60be290bd36a
                 } else {
                     budgetsListHtml = `<p class="text-xs text-slate-400 italic py-2">Belum ada anggaran ditambahkan.</p>`;
                 }
@@ -3762,68 +3535,11 @@ if (!isset($_SESSION['chat_csrf_token'])) {
             const container = document.getElementById('u-notifications-list');
             if (!container) return;
 
-<<<<<<< HEAD
             if (!notifications || notifications.length === 0) {
                 container.innerHTML = `
                     <div class="glass-card p-8 rounded-3xl text-center text-slate-400 italic text-sm">
                         Belum ada notifikasi anggaran saat ini.
                     </div>
-=======
-            const keyword = userTrxSearch.trim().toLowerCase();
-            const filtered = keyword
-                ? sortedTrx.filter(t => (t.note || '').toLowerCase().includes(keyword))
-                : sortedTrx;
-
-            const totalItems = filtered.length;
-            const totalPages = Math.max(1, Math.ceil(totalItems / USER_TRX_PAGE_SIZE));
-            if (userTrxPage > totalPages) userTrxPage = totalPages;
-            if (userTrxPage < 1) userTrxPage = 1;
-            const start = (userTrxPage - 1) * USER_TRX_PAGE_SIZE;
-            const pageItems = filtered.slice(start, start + USER_TRX_PAGE_SIZE);
-
-            if (pageItems.length === 0) {
-                list.innerHTML = `<tr><td colspan="9" class="px-6 py-6 text-center text-slate-400 italic">${keyword ? 'Tidak ada transaksi dengan nama pengeluaran tersebut.' : 'Belum ada transaksi tercatat.'}</td></tr>`;
-            } else {
-                list.innerHTML = pageItems.map(t => {
-                const catObj = categories.find(c => c.id === t.categoryId);
-                const catLabel = catObj ? catObj.name : t.category;
-
-                return `
-                    <tr class="hover:bg-slate-50 transition-colors">
-                        <td class="px-6 py-4 text-xs font-bold text-slate-400">${formatDate(t.date)}</td>
-                        <td class="px-6 py-4 font-bold text-slate-800">
-                            <span>${t.note}</span>
-                        </td>
-                        <td class="px-6 py-4 text-xs text-slate-500 font-medium">${t.accountName}</td>
-                        <td class="px-6 py-4">
-                            <span class="bg-slate-100 text-slate-700 px-2 py-1 rounded-lg text-[10px] font-bold">${t.budgetName || 'Bebas'}</span>
-                            ${t.budgetName && t.budgetPriority ? `<span class="ml-1 px-1.5 py-0.5 rounded text-[8px] font-black uppercase ${BUDGET_PRIORITY_META[normalizeBudgetPriority(t.budgetPriority)].badgeClass}">${normalizeBudgetPriority(t.budgetPriority)}</span>` : ''}
-                        </td>
-                        <td class="px-6 py-4"><span class="bg-indigo-50 text-indigo-700 px-2 py-0.5 rounded text-[10px] font-bold uppercase">${t.importance || 'Kebutuhan'}</span></td>
-                        <td class="px-6 py-4 text-xs">
-                            <span class="bg-slate-100 text-slate-700 px-2 py-1 rounded-lg font-bold">${catLabel}</span>
-                        </td>
-                        <td class="px-6 py-4 text-xs">
-                            ${t.receipt ? 
-                                `<button onclick="viewReceipt('${t.id}')" class="text-indigo-600 hover:text-indigo-800 font-bold underline flex items-center gap-1 focus:outline-none">
-                                    <i data-lucide="eye" class="w-3.5 h-3.5"></i> lihat foto
-                                 </button>` : 
-                                `<button class="text-slate-400 hover:text-rose-500 font-bold underline flex items-center gap-1 focus:outline-none">
-                                    Tidak ada foto
-                                 </button>`
-                            }
-                        </td>
-                        <td class="px-6 py-4 text-right font-black text-rose-500">-${formatIDR(t.amount)}</td>
-                        <td class="px-6 py-4 text-center">
-                            <button onclick="editTransaction(${t.id})" class="inline-flex items-center gap-1 text-xs bg-indigo-50 hover:bg-indigo-100 text-indigo-700 px-3 py-1.5 rounded-lg font-extrabold transition-all focus:outline-none">
-                                <i data-lucide="edit-3" class="w-3.5 h-3.5"></i> Edit
-                            </button><br>
-                            <button onclick="deleteTransaction(${t.id})" class="inline-flex items-center gap-1 text-xs bg-rose-50 hover:bg-rose-100 text-rose-700 px-3 py-1.5 rounded-lg font-extrabold transition-all focus:outline-none ml-1">
-                                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Hapus
-                            </button>
-                        </td>
-                    </tr>
->>>>>>> 7b10251c7768d8ca3dc8d8bf300c60be290bd36a
                 `;
                 return;
             }
@@ -4594,16 +4310,6 @@ if (!isset($_SESSION['chat_csrf_token'])) {
                 `;
             }
 
-<<<<<<< HEAD
-=======
-            // Sebaran Prioritas Anggaran Ekosistem (Primer, Sekunder, Tersier)
-            const adminPrioGrid = document.getElementById('admin-priority-budgets-grid');
-            if (adminPrioGrid && d.eco_priority_budgets) {
-                adminPrioGrid.innerHTML = renderPrioritySummaryCards(d.eco_priority_budgets);
-            }
-
-            // Tren 7 Hari — dari weekly_trend real di server (objek {tanggal: total})
->>>>>>> 7b10251c7768d8ca3dc8d8bf300c60be290bd36a
             const weeklyChartContainer = document.getElementById('admin-weekly-chart');
             if (weeklyChartContainer) {
                 const last7DaysData = Object.entries(d.weekly_trend).map(([dateStr, amount]) => {
@@ -4903,7 +4609,6 @@ if (!isset($_SESSION['chat_csrf_token'])) {
             const selectedMonth = trxDateVal.slice(0, 7);
 
             const targetAcc = accounts.find(a => a.id === accountId);
-<<<<<<< HEAD
             const eligibleBudgets = (targetAcc && Array.isArray(targetAcc.budgets))
                 ? targetAcc.budgets.filter(b => !b.periodePertama || b.periodePertama <= selectedMonth)
                 : [];
@@ -4911,15 +4616,6 @@ if (!isset($_SESSION['chat_csrf_token'])) {
             if (eligibleBudgets.length > 0) {
                 const optionsHtml = `<option value="free">Bebas (Tanpa Anggaran)</option>` +
                     eligibleBudgets.map(b => `<option value="${b.id}">${esc(b.name)} (Limit: ${formatIDR(b.limit)})</option>`).join('');
-=======
-            if(targetAcc && targetAcc.budgets && targetAcc.budgets.length > 0) {
-                const sortedBudgets = [...targetAcc.budgets].sort((a, b) =>
-                    BUDGET_PRIORITY_ORDER.indexOf(normalizeBudgetPriority(a.priority)) -
-                    BUDGET_PRIORITY_ORDER.indexOf(normalizeBudgetPriority(b.priority))
-                );
-                const optionsHtml = `<option value="free">Bebas (Tanpa Anggaran)</option>` + 
-                    sortedBudgets.map(b => `<option value="${b.id}">[${normalizeBudgetPriority(b.priority)}] ${b.name} (Limit: ${formatIDR(b.limit)})</option>`).join('');
->>>>>>> 7b10251c7768d8ca3dc8d8bf300c60be290bd36a
                 budgetSelect.innerHTML = optionsHtml;
             } else {
                 budgetSelect.innerHTML = `<option value="free">Bebas (Tanpa Anggaran)</option>`;
@@ -5002,7 +4698,6 @@ if (!isset($_SESSION['chat_csrf_token'])) {
                 }
 
                 if (jsonAcc.status === 'success') {
-<<<<<<< HEAD
                     accounts = jsonAcc.data.map(a => ({
                         id: parseInt(a.id, 10),
                         id_user: parseInt(a.user_id, 10),
@@ -5030,35 +4725,9 @@ if (!isset($_SESSION['chat_csrf_token'])) {
                         createdAt: a.created_at,
                         updatedAt: a.updated_at
                     }));
-=======
-                    accounts = jsonAcc.data.map(a => {
-                        return {
-                            id: parseInt(a.id),
-                            id_user: parseInt(a.user_id),
-                            name: a.nama_buku,
-                            initial: parseFloat(a.saldo_awal),
-                            current: parseFloat(a.saldo_saat_ini),
-                            budgets: a.budgets ? a.budgets.map(b => {
-                                return {
-                                    id: parseInt(b.id),
-                                    id_buku: parseInt(b.buku_tabungan_id),
-                                    name: b.nama_anggaran,
-                                    limit: parseFloat(b.batas_limit),
-                                    priority: normalizeBudgetPriority(b.prioritas),
-                                    spent: parseFloat(b.spent || 0),
-                                    createdAt: b.created_at,
-                                    updatedAt: b.updated_at
-                                };
-                            }) : [],
-                            createdAt: a.created_at,
-                            updatedAt: a.updated_at
-                        };
-                    });
->>>>>>> 7b10251c7768d8ca3dc8d8bf300c60be290bd36a
                 }
 
                 if (jsonTrx.status === 'success') {
-<<<<<<< HEAD
                     transactions = jsonTrx.data.map(t => ({
                         id: parseInt(t.id, 10),
                         accountId: parseInt(t.buku_tabungan_id, 10),
@@ -5092,27 +4761,6 @@ if (!isset($_SESSION['chat_csrf_token'])) {
 
                 if (jsonCal.status === 'success') {
                     calendarData = jsonCal.data;
-=======
-                    transactions = jsonTrx.data.map(t => {
-                        return {
-                            id: parseInt(t.id),
-                            accountId: parseInt(t.buku_tabungan_id),
-                            accountName: t.nama_buku,
-                            budgetId: t.anggaran_id ? parseInt(t.anggaran_id) : 'free',
-                            budgetName: t.nama_anggaran || '',
-                            budgetPriority: t.prioritas_anggaran || '',
-                            categoryId: parseInt(t.kategori_id),
-                            category: t.nama_kategori,
-                            date: t.tanggal_transaksi,
-                            note: t.keterangan,
-                            amount: parseFloat(t.nominal),
-                            importance: t.prioritas,
-                            receipt: t.bukti_pengeluaran,
-                            createdAt: t.created_at,
-                            updatedAt: t.updated_at
-                        };
-                    });
->>>>>>> 7b10251c7768d8ca3dc8d8bf300c60be290bd36a
                 }
             } catch (err) {
                 console.error('Gagal mengambil data dari server:', err);
