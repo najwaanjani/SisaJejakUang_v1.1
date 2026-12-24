@@ -29,16 +29,26 @@ final class SkorBulananServiceTest extends TestCase
         return $uid;
     }
 
-    public function testScenarioJ1AndJ2AndJ6SnapshotsCreatedFromFeatureStartForMissedMonths(): void
+    public function testScenarioJ1AndJ2AndJ6SnapshotsCreatedFromEarliestTransactionSkippingEmptyMonths(): void
     {
-        // User punya buku sejak Nov 2026; FITUR_SKOR_BULANAN_MULAI = '2026-12'.
-        // Saat login di Feb 2027, snapshot dibuat untuk 2026-12 dan 2027-01, namun TIDAK untuk 2026-11 (J6).
-        $uid = $this->createUser('j126@example.com', '2026-11-01 08:00:00');
-        $this->pdo->prepare("INSERT INTO tb_buku_tabungan (user_id, nama_buku, saldo_awal, saldo_saat_ini, created_at) VALUES (?, 'Utama', 5000000, 5000000, '2026-11-01 08:00:00')")
+        // Tanpa FITUR_SKOR_BULANAN_MULAI: snapshot dibuat dari bulan transaksi pertama,
+        // melewati bulan kosong yang tidak memiliki transaksi sama sekali.
+        $uid = $this->createUser('j126@example.com', '2026-10-01 08:00:00');
+        $this->pdo->prepare("INSERT INTO tb_buku_tabungan (user_id, nama_buku, saldo_awal, saldo_saat_ini, created_at) VALUES (?, 'Utama', 5000000, 4700000, '2026-11-01 08:00:00')")
             ->execute([$uid]);
+        $bookId = (int) $this->pdo->lastInsertId();
+        $this->pdo->prepare("INSERT INTO tb_kategori (user_id, nama_kategori, jenis_kategori) VALUES (?, 'Kat', 'kustom')")->execute([$uid]);
+        $katId = (int) $this->pdo->lastInsertId();
+
+        // Transaksi pada 2026-10, 2026-12, dan 2027-01 (2026-11 sengaja kosong)
+        $stmtTrx = $this->pdo->prepare("INSERT INTO tb_transaksi (user_id, buku_tabungan_id, kategori_id, tanggal_transaksi, keterangan, nominal) VALUES (?, ?, ?, ?, 'Trx', 100000)");
+        $stmtTrx->execute([$uid, $bookId, $katId, '2026-10-15']);
+        $stmtTrx->execute([$uid, $bookId, $katId, '2026-12-15']);
+        $stmtTrx->execute([$uid, $bookId, $katId, '2027-01-15']);
 
         BudgetPeriodService::ensureForUser($this->pdo, $uid, new DateTimeImmutable('2027-02-10'));
 
+        $this->assertNotNull(SkorBulananService::get($this->pdo, $uid, '2026-10'));
         $this->assertNull(SkorBulananService::get($this->pdo, $uid, '2026-11'));
         $this->assertNotNull(SkorBulananService::get($this->pdo, $uid, '2026-12'));
         $this->assertNotNull(SkorBulananService::get($this->pdo, $uid, '2027-01'));
@@ -92,23 +102,28 @@ final class SkorBulananServiceTest extends TestCase
         $this->assertSame($pBefore['limit_efektif'], $pAfter['limit_efektif']);
     }
 
-    public function testScenarioJ5AndJ7EmptyMonthSavesNullAndInsertIgnoreDoesNotOverwrite(): void
+    public function testScenarioJ5AndJ7EmptyMonthIsSkippedAndInsertIgnoreDoesNotOverwrite(): void
     {
-        // User tanpa buku pada 2026-12 -> snapshot 2026-12 tersimpan skor NULL, status 'Belum ada data'
+        // User tanpa transaksi pada 2026-12 -> bulan kosong tidak menghasilkan snapshot
         $uid = $this->createUser('j57@example.com', '2026-12-01 08:00:00');
         SkorBulananService::ensureSnapshots($this->pdo, $uid, new DateTimeImmutable('2027-01-05'));
+        $this->assertNull(SkorBulananService::get($this->pdo, $uid, '2026-12'));
 
-        $snap = SkorBulananService::get($this->pdo, $uid, '2026-12');
-        $this->assertNotNull($snap);
-        $this->assertNull($snap['score']);
-        $this->assertSame('Belum ada data', $snap['status']);
-
-        // Tambah buku seolah-olah dibuat di Desember dan panggil ensureSnapshots lagi -> nilai lama tidak tertimpa
-        $this->pdo->prepare("INSERT INTO tb_buku_tabungan (user_id, nama_buku, saldo_awal, saldo_saat_ini, created_at) VALUES (?, 'Baru', 3000000, 3000000, '2026-12-10 08:00:00')")
+        // Jika snapshot kosong pernah tersimpan manual dan kemudian ada transaksi, INSERT IGNORE tidak menimpa baris lama
+        $this->pdo->prepare("INSERT INTO tb_skor_bulanan (user_id, periode, skor, status, keyakinan, rincian) VALUES (?, '2026-12', NULL, 'Belum ada data', NULL, NULL)")
             ->execute([$uid]);
+        $this->pdo->prepare("INSERT INTO tb_buku_tabungan (user_id, nama_buku, saldo_awal, saldo_saat_ini, created_at) VALUES (?, 'Baru', 3000000, 2900000, '2026-12-10 08:00:00')")
+            ->execute([$uid]);
+        $bookId = (int) $this->pdo->lastInsertId();
+        $this->pdo->prepare("INSERT INTO tb_kategori (user_id, nama_kategori, jenis_kategori) VALUES (?, 'Kat', 'kustom')")->execute([$uid]);
+        $katId = (int) $this->pdo->lastInsertId();
+        $this->pdo->prepare("INSERT INTO tb_transaksi (user_id, buku_tabungan_id, kategori_id, tanggal_transaksi, keterangan, nominal) VALUES (?, ?, ?, '2026-12-12', 'Belanja', 100000)")
+            ->execute([$uid, $bookId, $katId]);
+
         SkorBulananService::ensureSnapshots($this->pdo, $uid, new DateTimeImmutable('2027-01-10'));
 
         $snap2 = SkorBulananService::get($this->pdo, $uid, '2026-12');
+        $this->assertNotNull($snap2);
         $this->assertNull($snap2['score']);
         $this->assertSame('Belum ada data', $snap2['status']);
     }
@@ -134,8 +149,10 @@ final class SkorBulananServiceTest extends TestCase
 
         $health = FinancialHealthService::forUser($this->pdo, $uid, new DateTimeImmutable('2026-12-15'));
         $this->assertSame('Tersier', $health['anggaran_detail'][0]['tingkat']);
-        $this->assertSame(1, $health['anggaran_detail'][0]['bobot']);
-        // 100% komposisi di Tersier (batas 20%) => S3 = 0
-        $this->assertEqualsWithDelta(0.0, $health['indicators']['komposisi']['score'], 0.01);
+        $this->assertEqualsWithDelta(5.0, $health['anggaran_detail'][0]['penalti_harian'], 0.01);
+        // 1.000.000 habis di tgl 15 (31 hari -> 16 hari pinjam x 5 = 80 poin hilang) => S2=20, S3=20
+        $this->assertSame(16, $health['anggaran_detail'][0]['hari_pinjam']);
+        $this->assertEqualsWithDelta(20.0, $health['indicators']['anggaran']['score'], 0.01);
+        $this->assertEqualsWithDelta(20.0, $health['indicators']['komposisi']['score'], 0.01);
     }
 }

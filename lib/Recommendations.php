@@ -10,18 +10,14 @@ final class Recommendations
     private const MAX_ITEMS = 3;
 
     /**
-     * Memformat angka persentase ringkas tanpa .0 berlebih.
+     * Memformat nominal Rupiah ringkas tanpa desimal.
      *
-     * @param float $val Nilai persentase
-     * @return string Representasi string angka
+     * @param float $val Nilai Rupiah
+     * @return string Representasi 'Rp ...'
      */
-    private static function fmtPct(float $val): string
+    private static function fmtIdr(float $val): string
     {
-        $rounded = round($val, 1);
-        if (abs($rounded - round($rounded)) < 0.001) {
-            return (string) (int) round($rounded);
-        }
-        return (string) $rounded;
+        return 'Rp ' . number_format(max(0, (int) round($val)), 0, ',', '.');
     }
 
     /**
@@ -31,12 +27,11 @@ final class Recommendations
      *   penyebab_turun?: array<int,array<string,mixed>>,
      *   guardrail?: bool,
      *   detail?: array{
-     *     saldo?: array{score:?float,r:?float,q:?float,k:?float},
+     *     saldo?: array<string,mixed>,
      *     anggaran?: array<int,array<string,mixed>>,
      *     komposisi?: array<int,array<string,mixed>>
      *   },
-     *   saldo_total?: float,
-     *   pengeluaran_30h?: float
+     *   saldo_total?: float
      * } $ctx Konteks hasil perhitungan FinancialHealth::calculate()
      * @return string[] Daftar rekomendasi (1..3 kalimat)
      */
@@ -44,8 +39,10 @@ final class Recommendations
     {
         $items = [];
         $guardrail = (bool) ($ctx['guardrail'] ?? false);
+        $saldoHabisAdded = false;
         if ($guardrail) {
             $items[] = 'Saldo Anda sudah habis.';
+            $saldoHabisAdded = true;
         }
 
         $penalties = $ctx['penyebab_turun'] ?? [];
@@ -54,10 +51,7 @@ final class Recommendations
         foreach ($detail['anggaran'] ?? [] as $b) {
             $budgetByName[(string) ($b['nama'] ?? '')] = $b;
         }
-        $kompByTier = [];
-        foreach ($detail['komposisi'] ?? [] as $t) {
-            $kompByTier[(string) ($t['tingkat'] ?? '')] = $t;
-        }
+        $saldoDetail = $detail['saldo'] ?? [];
 
         foreach ($penalties as $p) {
             if (count($items) >= self::MAX_ITEMS) {
@@ -75,41 +69,26 @@ final class Recommendations
                 if (!$row) {
                     continue;
                 }
-                $u = (float) ($row['u'] ?? 0.0);
-                if ($u >= 1.0) {
-                    $items[] = "Anggaran {$sumber} sudah melewati limit bulan ini.";
-                } else {
-                    $uPct = self::fmtPct($u * 100.0);
-                    $limitEfektif = (float) ($row['limit_efektif'] ?? 0.0);
-                    $proy = $row['proyeksi'] ?? null;
-                    $proyPct = ($proy !== null && $limitEfektif > 0.0)
-                        ? self::fmtPct(((float) $proy / $limitEfektif) * 100.0)
-                        : $uPct;
-                    $tingkat = (string) ($row['tingkat'] ?? 'Tersier');
-                    $items[] = "Anggaran {$sumber} ({$tingkat}) terpakai {$uPct}%, perkiraan akhir bulan {$proyPct}% dari limit.";
+                $hariPinjam = (int) ($row['hari_pinjam'] ?? $p['hari_pinjam'] ?? 0);
+                $tingkat = (string) ($row['tingkat'] ?? $p['tingkat'] ?? 'Tersier');
+                $jatah = (float) ($row['jatah_harian'] ?? 0.0);
+                if ($jatah <= 0.0) {
+                    $items[] = "Anggaran {$sumber} ({$tingkat}) tidak memiliki jatah harian aktif bulan ini.";
+                } elseif ($hariPinjam > 0) {
+                    $jatahStr = self::fmtIdr($jatah);
+                    $items[] = "Anggaran {$sumber} ({$tingkat}) meminjam {$hariPinjam} hari ke depan (jatah {$jatahStr}/hari). Tahan belanja agar skor pulih.";
                 }
-            } elseif ($jenis === 'komposisi') {
-                $row = $kompByTier[$sumber] ?? null;
-                if (!$row || ($row['batas_porsi'] ?? null) === null) {
-                    continue;
+            } elseif ($jenis === 'sisa') {
+                $hariPinjam = (int) ($saldoDetail['hari_pinjam'] ?? $p['hari_pinjam'] ?? 0);
+                $jatah = (float) ($saldoDetail['jatah_harian'] ?? 0.0);
+                if ($hariPinjam > 0) {
+                    $jatahStr = self::fmtIdr($jatah);
+                    $items[] = "Pengeluaran bebas (Sisa) meminjam {$hariPinjam} hari ke depan (jatah {$jatahStr}/hari). Tahan pengeluaran bebas agar skor pulih.";
                 }
-                $pPct = self::fmtPct((float) ($row['porsi'] ?? 0.0) * 100.0);
-                $bPct = self::fmtPct((float) $row['batas_porsi']);
-                $items[] = "Pengeluaran {$sumber} sudah {$pPct}% dari total 30 hari, melebihi batas {$bPct}%.";
             } elseif ($jenis === 'saldo') {
-                $petunjuk = (string) ($p['petunjuk'] ?? 'Q');
-                if ($petunjuk === 'K') {
-                    $kPct = self::fmtPct((float) ($detail['saldo']['k'] ?? 0.0) * 100.0);
-                    $items[] = "Saldo baru menutup {$kPct}% dari sisa anggaran bulan ini.";
-                } elseif ($petunjuk === 'R') {
-                    $rPct = self::fmtPct((float) ($detail['saldo']['r'] ?? 0.0) * 100.0);
-                    $items[] = "Saldo tinggal {$rPct}% dari saldo awal bulan.";
-                } else {
-                    $saldo = max(0.0, (float) ($ctx['saldo_total'] ?? 0.0));
-                    $peng30 = max(0.0, (float) ($ctx['pengeluaran_30h'] ?? 0.0));
-                    $harian = $peng30 / 30.0;
-                    $hari = $harian > 0.0 ? max(0, (int) round($saldo / $harian)) : 0;
-                    $items[] = "Saldo diperkirakan bertahan sekitar {$hari} hari dengan laju pengeluaran saat ini.";
+                if (!$saldoHabisAdded) {
+                    $items[] = 'Saldo Anda sudah habis.';
+                    $saldoHabisAdded = true;
                 }
             }
         }

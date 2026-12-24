@@ -41,7 +41,7 @@ final class P3FeatureCoverageTest extends TestCase
         $rawTid = $this->pdo->query("SELECT tingkat_id FROM tb_anggaran WHERE id = {$ang['id']}")->fetchColumn();
         $this->assertNull($rawTid);
 
-        // Tambah anggaran Primer yang patuh penuh + transaksi penuh di 'Hobi' (over 150%)
+        // Tambah anggaran Primer yang patuh penuh + transaksi di 'Hobi' (645.161 / (1jt/31) = 20 hari -> pinjam 5 hari di tgl 15)
         $tiers = TingkatService::list($this->pdo, $uid);
         $primerId = $tiers[0]['id'];
         AnggaranService::create($this->pdo, $uid, $book['id'], 'Pokok', 1000000.0, $primerId, null, $today);
@@ -52,18 +52,18 @@ final class P3FeatureCoverageTest extends TestCase
             'kategori_id'       => $katId,
             'tanggal_transaksi' => '2026-12-10',
             'keterangan'        => 'Hobi Boros',
-            'nominal'           => 1500000,
+            'nominal'           => 645161,
         ], null, $today);
 
-        $beforeScore = FinancialHealthService::forUser($this->pdo, $uid, $today)['indicators']['anggaran']['score'];
+        $beforeScore = FinancialHealthService::forUser($this->pdo, $uid, $today)['indicators']['komposisi']['score'];
 
-        // M6: Mengganti tingkat anggaran NULL -> Primer (bobot 3) menurunkan S2 karena penalti berbobot lebih besar
+        // M6: Mengganti tingkat anggaran NULL (Tersier -5/hari) -> Primer (-1/hari) mengurangi penalti komposisi S3 (75 -> 95)
         $updated = AnggaranService::update($this->pdo, $uid, $ang['id'], 'Hobi', 1000000.0, $primerId, null, $today);
         $this->assertSame($primerId, $updated['tingkat_id']);
         $this->assertFalse($updated['tingkat_otomatis']);
 
-        $afterScore = FinancialHealthService::forUser($this->pdo, $uid, $today)['indicators']['anggaran']['score'];
-        $this->assertLessThan($beforeScore, $afterScore);
+        $afterScore = FinancialHealthService::forUser($this->pdo, $uid, $today)['indicators']['komposisi']['score'];
+        $this->assertGreaterThan($beforeScore, $afterScore);
 
         // M7: Limit dasar melebihi saldo buku ditolak
         $this->expectException(InvalidArgumentException::class);
@@ -183,7 +183,7 @@ final class P3FeatureCoverageTest extends TestCase
         $febLeap = DailyExpenseService::month($this->pdo, $u1, '2024-02', $today);
         $this->assertSame(29, $febLeap['hari_dalam_bulan']);
         $this->assertFalse($febLeap['skor_bulan']['tersedia']);
-        $this->assertSame('sebelum_fitur', $febLeap['skor_bulan']['alasan']);
+        $this->assertSame('tanpa_data', $febLeap['skor_bulan']['alasan']);
         $febNormal = DailyExpenseService::month($this->pdo, $u1, '2025-02', $today);
         $this->assertSame(28, $febNormal['hari_dalam_bulan']);
 

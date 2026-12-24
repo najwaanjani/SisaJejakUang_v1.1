@@ -93,6 +93,7 @@ final class AuthService
                 JOIN tb_buku_tabungan b ON a.buku_tabungan_id = b.id
                 WHERE b.user_id = ?
             ")->execute([$userId]);
+            $pdo->prepare("DELETE FROM tb_pemasukan WHERE user_id = ?")->execute([$userId]);
             $pdo->prepare("DELETE FROM tb_transaksi WHERE user_id = ?")->execute([$userId]);
             $pdo->prepare("
                 DELETE a FROM tb_anggaran a

@@ -17,7 +17,10 @@ $input = json_decode(file_get_contents('php://input'), true);
 if (!is_array($input)) {
     $input = $_POST;
 }
-$action = $_GET['action'] ?? $input['action'] ?? ($_SERVER['REQUEST_METHOD'] === 'GET' ? 'list' : 'create');
+$action = $_GET['action'] ?? $input['action'] ?? ($_SERVER['REQUEST_METHOD'] === 'GET' ? 'list' : 'update');
+if ($action !== 'list') {
+    CsrfGuard::requireValid($input);
+}
 
 try {
     if ($action === 'list') {
@@ -27,36 +30,29 @@ try {
     }
 
     if ($action === 'create') {
-        $nama = trim((string) ($input['nama_tingkat'] ?? ''));
-        $urutan = (int) ($input['urutan'] ?? 0);
-        $rawBatas = $input['batas_porsi'] ?? null;
-        $batasPorsi = ($rawBatas === null || $rawBatas === '') ? null : (float) $rawBatas;
-
-        $data = TingkatService::create($pdo, $userId, $nama, $urutan, $batasPorsi);
-        SystemLogger::write($pdo, $actor, "Membuat Tingkat Anggaran: {$nama}");
-        echo json_encode(['status' => 'success', 'message' => 'Tingkat anggaran berhasil ditambahkan.', 'data' => $data]);
-        exit;
+        TingkatService::create($pdo, $userId, '', 0, 0.0);
     }
 
     if ($action === 'update') {
         $id = (int) ($input['id'] ?? 0);
-        $nama = trim((string) ($input['nama_tingkat'] ?? ''));
-        $urutan = (int) ($input['urutan'] ?? 0);
-        $rawBatas = $input['batas_porsi'] ?? null;
-        $batasPorsi = ($rawBatas === null || $rawBatas === '') ? null : (float) $rawBatas;
+        $rawPenalti = $input['skor_penalti'] ?? null;
+        if ($rawPenalti === null || $rawPenalti === '' || !is_numeric($rawPenalti)) {
+            throw new InvalidArgumentException('Skor penalti wajib diisi dengan angka yang valid.');
+        }
 
-        $data = TingkatService::update($pdo, $userId, $id, $nama, $urutan, $batasPorsi);
-        SystemLogger::write($pdo, $actor, "Memperbarui Tingkat Anggaran ID {$id}");
-        echo json_encode(['status' => 'success', 'message' => 'Tingkat anggaran berhasil diperbarui.', 'data' => $data]);
+        $data = TingkatService::update($pdo, $userId, $id, (float) $rawPenalti);
+        SystemLogger::write(
+            $pdo,
+            $actor,
+            "Memperbarui skor penalti {$data['nama_tingkat']} menjadi -{$data['skor_penalti']}/hari"
+        );
+        echo json_encode(['status' => 'success', 'message' => 'Skor penalti tingkat berhasil diperbarui.', 'data' => $data]);
         exit;
     }
 
     if ($action === 'delete') {
         $id = (int) ($input['id'] ?? $_GET['id'] ?? 0);
-        $nama = TingkatService::delete($pdo, $userId, $id);
-        SystemLogger::write($pdo, $actor, "Menghapus Tingkat Anggaran: {$nama}");
-        echo json_encode(['status' => 'success', 'message' => 'Tingkat anggaran berhasil dihapus.']);
-        exit;
+        TingkatService::delete($pdo, $userId, $id);
     }
 
     echo json_encode(['status' => 'error', 'message' => 'Action tidak dikenali.']);

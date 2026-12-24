@@ -87,26 +87,35 @@ final class ServiceCoverageTest extends TestCase
         $this->assertCount(0, $after);
     }
 
-    public function testTingkatUpdateDefaultAndCustomDelete(): void
+    public function testTingkatFixedTiersAndCustomPenaltyUpdate(): void
     {
         $u = $this->createTestUser('cov_tingkat@example.com');
         $tiers = TingkatService::list($this->pdo, $u['user_id']);
         $this->assertCount(3, $tiers);
 
-        // Update default tier only changes batas_porsi
+        // Update default tier customizes skor_penalti while keeping nama_tingkat & urutan locked
         $sekunderId = TingkatService::getDefaultSekunderId($this->pdo, $u['user_id']);
-        $updDef = TingkatService::update($this->pdo, $u['user_id'], $sekunderId, 'RenameIgnored', 9, 35.0);
+        $updDef = TingkatService::update($this->pdo, $u['user_id'], $sekunderId, 4.5);
         $this->assertSame('Sekunder', $updDef['nama_tingkat']);
-        $this->assertEqualsWithDelta(35.0, $updDef['batas_porsi'], 0.01);
+        $this->assertSame(2, $updDef['urutan']);
+        $this->assertEqualsWithDelta(4.5, $updDef['skor_penalti'], 0.01);
 
-        // Create, rename, then delete custom tier
-        $custom = TingkatService::create($this->pdo, $u['user_id'], 'Hobi', 4, 15.0);
-        $updCustom = TingkatService::update($this->pdo, $u['user_id'], $custom['id'], 'Hiburan', 5, 12.5);
-        $this->assertSame('Hiburan', $updCustom['nama_tingkat']);
-        $this->assertSame(5, $updCustom['urutan']);
+        // Create and delete are blocked
+        $createBlocked = false;
+        try {
+            TingkatService::create($this->pdo, $u['user_id'], 'Hobi', 4, 2.0);
+        } catch (InvalidArgumentException $e) {
+            $createBlocked = true;
+        }
+        $this->assertTrue($createBlocked);
 
-        $deletedName = TingkatService::delete($this->pdo, $u['user_id'], $custom['id']);
-        $this->assertSame('Hiburan', $deletedName);
+        $deleteBlocked = false;
+        try {
+            TingkatService::delete($this->pdo, $u['user_id'], $sekunderId);
+        } catch (InvalidArgumentException $e) {
+            $deleteBlocked = true;
+        }
+        $this->assertTrue($deleteBlocked);
     }
 
     public function testTransaksiCreateListDeleteAndReceiptStorage(): void
@@ -117,14 +126,16 @@ final class ServiceCoverageTest extends TestCase
 
         $tmpRoot = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'sju_receipt_test_' . uniqid();
         $tinyPng = 'data:image/png;base64,' . base64_encode('fake-png-content');
-        $path = TransaksiService::saveReceipt($tinyPng, $tmpRoot);
+        $path = TransaksiService::saveReceipt($tinyPng, $tmpRoot, $u['user_id'], '2026-12-15');
         $this->assertNotNull($path);
-        $this->assertStringStartsWith('uploads/receipts/', $path);
+        $this->assertStringStartsWith('storage/receipts/' . $u['user_id'] . '/2026-12/', $path);
         $fullPath = $tmpRoot . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $path);
         $this->assertFileExists($fullPath);
         @unlink($fullPath);
-        @rmdir($tmpRoot . DIRECTORY_SEPARATOR . 'uploads' . DIRECTORY_SEPARATOR . 'receipts');
-        @rmdir($tmpRoot . DIRECTORY_SEPARATOR . 'uploads');
+        @rmdir($tmpRoot . DIRECTORY_SEPARATOR . 'storage' . DIRECTORY_SEPARATOR . 'receipts' . DIRECTORY_SEPARATOR . $u['user_id'] . DIRECTORY_SEPARATOR . '2026-12');
+        @rmdir($tmpRoot . DIRECTORY_SEPARATOR . 'storage' . DIRECTORY_SEPARATOR . 'receipts' . DIRECTORY_SEPARATOR . $u['user_id']);
+        @rmdir($tmpRoot . DIRECTORY_SEPARATOR . 'storage' . DIRECTORY_SEPARATOR . 'receipts');
+        @rmdir($tmpRoot . DIRECTORY_SEPARATOR . 'storage');
         @rmdir($tmpRoot);
 
         // Create transaction with plain relative path
@@ -191,23 +202,20 @@ final class ServiceCoverageTest extends TestCase
         // Direct unit check of Recommendations priority and fallback branches
         $recs = Recommendations::build([
             'penyebab_turun' => [
-                ['sumber' => 'Makan', 'jenis' => 'anggaran', 'poin_hilang' => 5.0],
-                ['sumber' => 'Main', 'jenis' => 'anggaran', 'poin_hilang' => 3.0],
-                ['sumber' => 'Tersier', 'jenis' => 'komposisi', 'poin_hilang' => 2.5],
+                ['sumber' => 'Makan', 'jenis' => 'anggaran', 'poin_hilang' => 10.0, 'hari_pinjam' => 3, 'tingkat' => 'Primer'],
+                ['sumber' => 'Main', 'jenis' => 'anggaran', 'poin_hilang' => 6.0, 'hari_pinjam' => 2, 'tingkat' => 'Sekunder'],
+                ['sumber' => 'Dana Sisa / Bebas', 'jenis' => 'sisa', 'poin_hilang' => 4.0, 'hari_pinjam' => 2],
             ],
             'guardrail' => false,
             'detail'    => [
-                'saldo'     => ['score' => 100.0, 'r' => 1.0, 'q' => 1.0, 'k' => 1.0],
+                'saldo'     => ['score' => 90.0, 'jatah_harian' => 10000.0, 'hari_pinjam' => 2],
                 'anggaran'  => [
-                    ['nama' => 'Makan', 'tingkat' => 'Primer', 'u' => 1.2, 'limit_efektif' => 500000.0, 'proyeksi' => 900000.0],
-                    ['nama' => 'Main', 'tingkat' => 'Sekunder', 'u' => 0.7, 'limit_efektif' => 500000.0, 'proyeksi' => 700000.0],
+                    ['nama' => 'Makan', 'tingkat' => 'Primer', 'hari_pinjam' => 3, 'jatah_harian' => 20000.0],
+                    ['nama' => 'Main', 'tingkat' => 'Sekunder', 'hari_pinjam' => 2, 'jatah_harian' => 15000.0],
                 ],
-                'komposisi' => [
-                    ['tingkat' => 'Tersier', 'porsi' => 0.45, 'batas_porsi' => 20.0],
-                ],
+                'komposisi' => [],
             ],
-            'saldo_total'     => 100000.0,
-            'pengeluaran_30h' => 300000.0,
+            'saldo_total' => 100000.0,
         ]);
         $this->assertCount(3, $recs);
         $this->assertStringContainsString('Makan', $recs[0]);
@@ -215,7 +223,7 @@ final class ServiceCoverageTest extends TestCase
         $healthyRecs = Recommendations::build([
             'penyebab_turun' => [],
             'guardrail'      => false,
-            'detail'         => ['saldo' => ['r' => 1.0, 'q' => 1.0, 'k' => 1.0], 'anggaran' => [], 'komposisi' => []],
+            'detail'         => ['saldo' => [], 'anggaran' => [], 'komposisi' => []],
         ]);
         $this->assertSame(['Kondisi keuangan Anda terkendali. Pertahankan kebiasaan ini.'], $healthyRecs);
     }

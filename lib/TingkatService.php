@@ -2,12 +2,12 @@
 declare(strict_types=1);
 
 /**
- * Pengelolaan tingkat anggaran (Primer, Sekunder, Tersier, dan kustom) per pengguna.
+ * Pengelolaan 3 tingkat anggaran tetap (Primer, Sekunder, Tersier) beserta skor penalti harian kustom per pengguna.
  */
 final class TingkatService
 {
     /**
-     * Menanamkan tiga tingkat bawaan (Primer, Sekunder, Tersier) untuk user baru secara idempoten.
+     * Menanamkan tiga tingkat bawaan (Primer, Sekunder, Tersier) beserta penalti default (1, 3, 5).
      *
      * @param PDO $pdo    Koneksi PDO
      * @param int $userId ID pengguna
@@ -15,22 +15,23 @@ final class TingkatService
      */
     public static function seedDefaults(PDO $pdo, int $userId): void
     {
+        $cfg = ScoringConfig::defaults();
         $stmt = $pdo->prepare("
-            INSERT IGNORE INTO tb_tingkat_anggaran (user_id, nama_tingkat, urutan, batas_porsi, is_default)
+            INSERT IGNORE INTO tb_tingkat_anggaran (user_id, nama_tingkat, urutan, skor_penalti, is_default)
             VALUES (?, ?, ?, ?, 1)
         ");
         $defaults = [
-            ['Primer', 1, null],
-            ['Sekunder', 2, 30.00],
-            ['Tersier', 3, 20.00],
+            ['Primer', 1, (float) $cfg['penalti_default_primer']],
+            ['Sekunder', 2, (float) $cfg['penalti_default_sekunder']],
+            ['Tersier', 3, (float) $cfg['penalti_default_tersier']],
         ];
-        foreach ($defaults as [$nama, $urutan, $batas]) {
-            $stmt->execute([$userId, $nama, $urutan, $batas]);
+        foreach ($defaults as [$nama, $urutan, $penalti]) {
+            $stmt->execute([$userId, $nama, $urutan, $penalti]);
         }
     }
 
     /**
-     * Memastikan user memiliki tingkat bawaan (lazy seeding untuk user lama).
+     * Memastikan user memiliki 3 tingkat tetap (lazy seeding untuk user lama).
      *
      * @param PDO $pdo    Koneksi PDO
      * @param int $userId ID pengguna
@@ -101,7 +102,7 @@ final class TingkatService
     }
 
     /**
-     * Mengambil seluruh daftar tingkat anggaran milik user, diurutkan menurut (urutan, id).
+     * Mengambil 3 tingkat tetap milik user, diurutkan menurut (urutan, id).
      *
      * @param PDO $pdo    Koneksi PDO
      * @param int $userId ID pengguna
@@ -111,12 +112,12 @@ final class TingkatService
     {
         self::ensureDefaults($pdo, $userId);
         $stmt = $pdo->prepare("
-            SELECT t.id, t.user_id, t.nama_tingkat, t.urutan, t.batas_porsi, t.is_default,
+            SELECT t.id, t.user_id, t.nama_tingkat, t.urutan, t.skor_penalti, t.is_default,
                    t.created_at, t.updated_at,
                    COUNT(a.id) AS usage_count
             FROM tb_tingkat_anggaran t
             LEFT JOIN tb_anggaran a ON a.tingkat_id = t.id
-            WHERE t.user_id = ?
+            WHERE t.user_id = ? AND t.is_default = 1
             GROUP BY t.id
             ORDER BY t.urutan ASC, t.id ASC
         ");
@@ -126,7 +127,7 @@ final class TingkatService
             $r['id'] = (int) $r['id'];
             $r['user_id'] = (int) $r['user_id'];
             $r['urutan'] = (int) $r['urutan'];
-            $r['batas_porsi'] = $r['batas_porsi'] !== null ? (float) $r['batas_porsi'] : null;
+            $r['skor_penalti'] = (float) $r['skor_penalti'];
             $r['is_default'] = (int) $r['is_default'];
             $r['usage_count'] = (int) $r['usage_count'];
         }
@@ -134,66 +135,30 @@ final class TingkatService
     }
 
     /**
-     * Membuat tingkat anggaran kustom baru untuk user.
+     * Penambahan tingkat baru dinonaktifkan (hanya 3 tingkat tetap: Primer, Sekunder, Tersier).
      *
-     * @param PDO        $pdo        Koneksi PDO
-     * @param int        $userId     ID pengguna
-     * @param string     $nama       Nama tingkat (unik per user)
-     * @param int        $urutan     Urutan prioritas (1..20)
-     * @param float|null $batasPorsi Batas porsi 0..100 atau null (tanpa batas)
-     * @return array<string,mixed> Data tingkat yang baru dibuat
+     * @throws InvalidArgumentException Selalu dilempar karena tingkat dikunci 3 jenis tetap
      */
-    public static function create(PDO $pdo, int $userId, string $nama, int $urutan, ?float $batasPorsi): array
+    public static function create(PDO $pdo, int $userId, string $nama, int $urutan, float $skorPenalti): array
     {
-        self::ensureDefaults($pdo, $userId);
-        $nama = trim($nama);
-        if ($nama === '' || mb_strlen($nama) > 50) {
-            throw new InvalidArgumentException('Nama tingkat wajib diisi (maksimal 50 karakter).');
-        }
-        if ($urutan < 1 || $urutan > 20) {
-            throw new InvalidArgumentException('Urutan harus bernilai antara 1 sampai 20.');
-        }
-        if ($batasPorsi !== null && ($batasPorsi < 0 || $batasPorsi > 100)) {
-            throw new InvalidArgumentException('Batas porsi harus antara 0 sampai 100 atau dikosongkan.');
-        }
-
-        $stmtDup = $pdo->prepare("SELECT id FROM tb_tingkat_anggaran WHERE user_id = ? AND LOWER(nama_tingkat) = LOWER(?)");
-        $stmtDup->execute([$userId, $nama]);
-        if ($stmtDup->fetch()) {
-            throw new InvalidArgumentException('Nama tingkat sudah terdaftar.');
-        }
-
-        $stmt = $pdo->prepare("
-            INSERT INTO tb_tingkat_anggaran (user_id, nama_tingkat, urutan, batas_porsi, is_default)
-            VALUES (?, ?, ?, ?, 0)
-        ");
-        $stmt->execute([$userId, $nama, $urutan, $batasPorsi]);
-        $newId = (int) $pdo->lastInsertId();
-
-        return [
-            'id' => $newId,
-            'user_id' => $userId,
-            'nama_tingkat' => $nama,
-            'urutan' => $urutan,
-            'batas_porsi' => $batasPorsi,
-            'is_default' => 0,
-            'usage_count' => 0,
-        ];
+        throw new InvalidArgumentException(
+            'Penambahan tingkat anggaran baru tidak diizinkan. Hanya tersedia 3 tingkat tetap: Primer, Sekunder, dan Tersier.'
+        );
     }
 
     /**
-     * Memperbarui tingkat anggaran milik user. Tingkat bawaan hanya boleh mengubah batas_porsi.
+     * Memperbarui skor penalti harian milik salah satu dari 3 tingkat tetap user.
+     * Nama dan urutan tingkat tetap dikunci.
      *
-     * @param PDO        $pdo        Koneksi PDO
-     * @param int        $userId     ID pengguna
-     * @param int        $id         ID tingkat anggaran
-     * @param string     $nama       Nama baru (diabaikan untuk tingkat bawaan)
-     * @param int        $urutan     Urutan baru (diabaikan untuk tingkat bawaan)
-     * @param float|null $batasPorsi Batas porsi baru (0..100 atau null)
+     * @param PDO   $pdo         Koneksi PDO
+     * @param int   $userId      ID pengguna
+     * @param int   $id          ID tingkat anggaran
+     * @param float $skorPenalti Besaran penalti per hari pinjam (0..100, nilai negatif dinormalisasi ke besaran positif)
      * @return array<string,mixed> Data tingkat setelah diperbarui
      */
-    public static function update(PDO $pdo, int $userId, int $id, string $nama, int $urutan, ?float $batasPorsi): array
+    public static function update(PDO $pdo, int $userId, int $id, float $skorPenalti): array
     {
+        self::ensureDefaults($pdo, $userId);
         $stmt = $pdo->prepare("SELECT * FROM tb_tingkat_anggaran WHERE id = ? AND user_id = ?");
         $stmt->execute([$id, $userId]);
         $existing = $stmt->fetch();
@@ -201,82 +166,36 @@ final class TingkatService
             throw new RuntimeException('Tingkat anggaran tidak ditemukan.');
         }
 
-        if ($batasPorsi !== null && ($batasPorsi < 0 || $batasPorsi > 100)) {
-            throw new InvalidArgumentException('Batas porsi harus antara 0 sampai 100 atau dikosongkan.');
+        if (!is_finite($skorPenalti) || abs($skorPenalti) > 100.0) {
+            throw new InvalidArgumentException('Skor penalti harian harus bernilai antara 0 sampai 100 poin per hari.');
         }
 
-        $isDefault = (int) $existing['is_default'] === 1;
-        if ($isDefault) {
-            $stmtUpd = $pdo->prepare("UPDATE tb_tingkat_anggaran SET batas_porsi = ? WHERE id = ? AND user_id = ?");
-            $stmtUpd->execute([$batasPorsi, $id, $userId]);
-            $namaFinal = $existing['nama_tingkat'];
-            $urutanFinal = (int) $existing['urutan'];
-        } else {
-            $nama = trim($nama);
-            if ($nama === '' || mb_strlen($nama) > 50) {
-                throw new InvalidArgumentException('Nama tingkat wajib diisi (maksimal 50 karakter).');
-            }
-            if ($urutan < 1 || $urutan > 20) {
-                throw new InvalidArgumentException('Urutan harus bernilai antara 1 sampai 20.');
-            }
-            $stmtDup = $pdo->prepare("
-                SELECT id FROM tb_tingkat_anggaran
-                WHERE user_id = ? AND LOWER(nama_tingkat) = LOWER(?) AND id != ?
-            ");
-            $stmtDup->execute([$userId, $nama, $id]);
-            if ($stmtDup->fetch()) {
-                throw new InvalidArgumentException('Nama tingkat sudah terdaftar.');
-            }
-            $stmtUpd = $pdo->prepare("
-                UPDATE tb_tingkat_anggaran
-                SET nama_tingkat = ?, urutan = ?, batas_porsi = ?
-                WHERE id = ? AND user_id = ?
-            ");
-            $stmtUpd->execute([$nama, $urutan, $batasPorsi, $id, $userId]);
-            $namaFinal = $nama;
-            $urutanFinal = $urutan;
-        }
+        $besaran = round(abs($skorPenalti), 2);
+        $stmtUpd = $pdo->prepare("UPDATE tb_tingkat_anggaran SET skor_penalti = ? WHERE id = ? AND user_id = ?");
+        $stmtUpd->execute([$besaran, $id, $userId]);
 
         return [
-            'id' => $id,
-            'user_id' => $userId,
-            'nama_tingkat' => $namaFinal,
-            'urutan' => $urutanFinal,
-            'batas_porsi' => $batasPorsi,
-            'is_default' => $isDefault ? 1 : 0,
+            'id'           => $id,
+            'user_id'      => $userId,
+            'nama_tingkat' => (string) $existing['nama_tingkat'],
+            'urutan'       => (int) $existing['urutan'],
+            'skor_penalti' => $besaran,
+            'is_default'   => (int) $existing['is_default'],
         ];
     }
 
     /**
-     * Menghapus tingkat anggaran kustom milik user jika tidak sedang dipakai anggaran mana pun.
+     * Penghapusan tingkat dinonaktifkan (ketiga tingkat tetap tidak dapat dihapus).
      *
-     * @param PDO $pdo    Koneksi PDO
-     * @param int $userId ID pengguna
-     * @param int $id     ID tingkat anggaran
-     * @return string Nama tingkat yang dihapus
+     * @throws RuntimeException|InvalidArgumentException
      */
     public static function delete(PDO $pdo, int $userId, int $id): string
     {
-        $stmt = $pdo->prepare("SELECT id, nama_tingkat, is_default FROM tb_tingkat_anggaran WHERE id = ? AND user_id = ?");
+        $stmt = $pdo->prepare("SELECT id FROM tb_tingkat_anggaran WHERE id = ? AND user_id = ?");
         $stmt->execute([$id, $userId]);
-        $existing = $stmt->fetch();
-        if (!$existing) {
+        if (!$stmt->fetch()) {
             throw new RuntimeException('Tingkat anggaran tidak ditemukan.');
         }
-        if ((int) $existing['is_default'] === 1) {
-            throw new InvalidArgumentException('Tingkat bawaan tidak dapat dihapus.');
-        }
-
-        $stmtCnt = $pdo->prepare("SELECT COUNT(*) FROM tb_anggaran WHERE tingkat_id = ?");
-        $stmtCnt->execute([$id]);
-        $used = (int) $stmtCnt->fetchColumn();
-        if ($used > 0) {
-            throw new InvalidArgumentException("Tingkat masih dipakai oleh {$used} anggaran.");
-        }
-
-        $stmtDel = $pdo->prepare("DELETE FROM tb_tingkat_anggaran WHERE id = ? AND user_id = ?");
-        $stmtDel->execute([$id, $userId]);
-
-        return $existing['nama_tingkat'];
+        throw new InvalidArgumentException('Tingkat bawaan (Primer, Sekunder, Tersier) tidak dapat dihapus.');
     }
 }

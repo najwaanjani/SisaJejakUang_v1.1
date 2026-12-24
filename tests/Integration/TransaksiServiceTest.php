@@ -261,20 +261,18 @@ final class TransaksiServiceTest extends TestCase
         }
         $this->assertTrue($futureRejected);
 
-        // L8: Tanggal sebelum bulan pembuatan buku (Sep < Okt) ditolak
-        $beforeBookRejected = false;
-        try {
-            TransaksiService::create($this->pdo, $uid, [
-                'buku_tabungan_id'  => $bukuA,
-                'kategori_id'       => $katId,
-                'tanggal_transaksi' => '2026-09-30',
-                'keterangan'        => 'Sebelum Buku',
-                'nominal'           => 50000,
-            ], null, $today);
-        } catch (InvalidArgumentException $e) {
-            $beforeBookRejected = true;
-        }
-        $this->assertTrue($beforeBookRejected);
+        // L8: Transaksi pengeluaran sebelum bulan pembuatan buku (Sep < Okt) kini diperbolehkan untuk backdate
+        $beforeBookTrx = TransaksiService::create($this->pdo, $uid, [
+            'buku_tabungan_id'  => $bukuA,
+            'kategori_id'       => $katId,
+            'tanggal_transaksi' => '2026-09-30',
+            'keterangan'        => 'Sebelum Buku',
+            'nominal'           => 50000,
+        ], null, $today);
+        $this->assertGreaterThan(0, $beforeBookTrx['id']);
+        $this->assertEqualsWithDelta(1950000.0, $this->getBookBalance($bukuA), 0.01);
+        TransaksiService::delete($this->pdo, $uid, $beforeBookTrx['id'], null, $today);
+        $this->assertEqualsWithDelta(2000000.0, $this->getBookBalance($bukuA), 0.01);
 
         // L9: Anggaran tanpa periode pada bulan transaksi (Nov < Des) ditolak
         $noPeriodRejected = false;

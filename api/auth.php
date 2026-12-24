@@ -37,15 +37,18 @@ try {
             if ($user['role'] === 'user') {
                 $uid = (int) $user['id'];
                 TingkatService::ensureDefaults($pdo, $uid);
+                PemasukanService::ensureScheduledIncomes($pdo, $uid);
                 BudgetPeriodService::ensureForUser($pdo, $uid);
                 NotificationService::evaluateAll($pdo, $uid);
             }
 
+            $csrfToken = CsrfGuard::token();
             SystemLogger::write($pdo, $email, 'Login berhasil', 'success');
 
             echo json_encode([
                 'status' => 'success',
                 'message' => 'Login berhasil',
+                'csrf_token' => $csrfToken,
                 'user' => [
                     'id' => (int) $user['id'],
                     'name' => (string) $user['name'],
@@ -68,6 +71,7 @@ try {
     }
 
     if ($action === 'logout') {
+        CsrfGuard::requireValid($input);
         $actor = (string) ($_SESSION['email'] ?? 'Guest');
         SystemLogger::write($pdo, $actor, 'Logout berhasil', 'success');
         session_destroy();
@@ -80,6 +84,7 @@ try {
             echo json_encode(['status' => 'error', 'message' => 'Unauthorized.']);
             exit;
         }
+        CsrfGuard::requireValid($input);
         $userId = (int) $_SESSION['user_id'];
         $email = (string) ($_SESSION['email'] ?? '');
 
@@ -95,6 +100,7 @@ try {
             echo json_encode(['status' => 'error', 'message' => 'Unauthorized.']);
             exit;
         }
+        CsrfGuard::requireValid($input);
         $userId = (int) $_SESSION['user_id'];
         $name = trim((string) ($input['name'] ?? ''));
         $email = trim((string) ($input['email'] ?? ''));

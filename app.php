@@ -1,5 +1,7 @@
 <?php
 session_start();
+require_once __DIR__ . '/lib/autoload.php';
+$csrfToken = CsrfGuard::token();
 $is_logged_in = isset($_SESSION['user_id']);
 $current_user = $is_logged_in ? [
     'id' => $_SESSION['user_id'],
@@ -15,6 +17,7 @@ if (!$is_logged_in):
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">
     <title>SisaJejakUang</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://unpkg.com/lucide@latest"></script>
@@ -122,9 +125,13 @@ if (!$is_logged_in):
             }
 
             try {
+                const csrfMeta = document.querySelector('meta[name="csrf-token"]');
                 const res = await fetch(url, {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRF-TOKEN': csrfMeta ? csrfMeta.content : ''
+                    },
                     body: JSON.stringify(payload)
                 });
                 
@@ -139,6 +146,9 @@ if (!$is_logged_in):
                 }
 
                 if (data.status === 'success') {
+                    if (data.csrf_token && csrfMeta) {
+                        csrfMeta.content = data.csrf_token;
+                    }
                     showToast(data.message, 'success');
                     setTimeout(() => {
                         window.location.reload();
@@ -195,16 +205,12 @@ if (!isset($_SESSION['chat_csrf_token'])) {
     $_SESSION['chat_csrf_token'] = bin2hex(random_bytes(32));
 }
 ?>
-<?php
-if (!isset($_SESSION['chat_csrf_token'])) {
-    $_SESSION['chat_csrf_token'] = bin2hex(random_bytes(32));
-}
-?>
 <!DOCTYPE html>
 <html lang="id">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">
     <title>SisaJejakUang - Sistem Manajemen Keuangan</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://unpkg.com/lucide@latest"></script>
@@ -232,87 +238,105 @@ if (!isset($_SESSION['chat_csrf_token'])) {
 <body class="bg-slate-50 text-slate-900 min-h-screen">
 
     <!-- STRUKTUR SIDEBAR GANDA (DOUBLE-PANE SIDEBAR) -->
-    <div class="flex min-h-screen bg-slate-50 font-sans w-full overflow-x-hidden">
-        
-        <!-- PANE 1: DOCK IKON UTAMA (Kiri Penuh, Desktop/Tablet) -->
-        <aside class="hidden md:flex w-16 md:w-20 bg-indigo-600 flex-col items-center py-6 justify-between flex-shrink-0 z-30 shadow-xl">
-            <!-- Bagian Atas: Logo Aplikasi -->
-            <div class="w-10 h-10 bg-white rounded-2xl flex items-center justify-center shadow-lg">
-                <i data-lucide="wallet" class="text-indigo-600 w-5 h-5"></i>
-            </div>
-            
-            <!-- Bagian Tengah: Ikon Menu Navigasi (Render Dinamis lewat JS) -->
-            <div class="flex flex-col gap-5 w-full items-center" id="dock-menu-items">
-                <!-- Diisi dinamis lewat JS -->
-            </div>
+    <div class="min-h-screen bg-slate-50 text-slate-900 font-sans w-full">
 
-            <!-- Bagian Bawah: Peralihan Mode & Logout -->
-            <div class="flex flex-col items-center gap-4">
-                <?php if ($current_user['role'] === 'admin'): ?>
-                <button onclick="switchRole(currentRole === 'admin' ? 'user' : 'admin')" id="btn-mode-toggle" class="p-2.5 rounded-xl bg-indigo-700/50 hover:bg-indigo-700 text-indigo-100 transition-all" title="Ubah Mode Tampilan">
-                    <i data-lucide="shuffle" class="w-4 h-4"></i>
-                </button>
-                <?php endif; ?>
-                
-                <button onclick="handleLogout()" class="p-2.5 text-indigo-200 hover:text-rose-300 transition-colors" title="Keluar (Logout)">
-                    <i data-lucide="log-out" class="w-5 h-5"></i>
-                </button>
-            </div>
-        </aside>
+        <!-- Double-Pane Sidebar Desktop & Tablet (md+) -->
+        <aside class="hidden md:flex fixed inset-y-0 left-0 z-40">
+            <!-- Pane 1: Dock Ikon Utama -->
+            <div class="w-16 lg:w-20 bg-indigo-600 text-white flex flex-col items-center py-5 justify-between shadow-lg">
+                <div class="flex flex-col items-center gap-3 w-full">
+                    <button
+                        type="button"
+                        onclick="currentRole === 'admin' ? showAdminPage('dashboard') : showUserPage('dashboard')"
+                        class="w-11 h-11 rounded-2xl bg-white/15 hover:bg-white/25 flex items-center justify-center transition-colors mb-2"
+                        title="SisaJejakUang"
+                    >
+                        <i data-lucide="wallet" class="w-6 h-6"></i>
+                    </button>
 
-        <!-- PANE 2: DETAIL MENU NAVIGASI (Teks & Link, Desktop/Tablet) -->
-        <aside class="hidden md:flex w-60 bg-white border-r border-slate-200 flex-col justify-between flex-shrink-0 z-20 shadow-sm">
-            <div class="p-6 space-y-6">
-                <!-- Judul Section Navigasi -->
-                <div>
-                    <h3 class="text-[20px] font-black text-indigo-700 uppercase tracking-widest leading-none">SisaJejakUang</h3>
-                    <p class="text-base font-black text-slate-800 mt-1.5" id="nav-pane-title">Menu Utama</p>
-                </div>
-
-                <!-- Tautan Menu Navigasi (Render Dinamis lewat JS) -->
-                <nav class="space-y-1.5" id="nav-pane-links">
-                    <!-- Diisi dinamis lewat JS -->
-                </nav>
-            </div>
-
-            <!-- Bagian Bawah Pane 2: Tombol Aksi Cepat (Render Dinamis lewat JS) -->
-            <div class="p-4 border-t border-slate-100" id="nav-pane-action-container">
-                <!-- Diisi dinamis lewat JS -->
-            </div>
-        </aside>
-
-        <!-- AREA KONTEN UTAMA (Kanan Penuh) -->
-        <main id="main-content" class="flex-1 min-w-0 p-4 md:p-8 pb-24 md:pb-8 overflow-y-auto md:max-h-screen">
-
-            <!-- HEADER MOBILE (< 768px) -->
-            <header id="mobile-top-header" class="md:hidden flex items-center justify-between gap-2 pb-4 mb-4 border-b border-slate-200/80">
-                <div class="flex items-center gap-2.5 min-w-0">
-                    <div class="w-9 h-9 bg-indigo-600 rounded-xl flex items-center justify-center shadow-sm flex-shrink-0">
-                        <i data-lucide="wallet" class="text-white w-4 h-4"></i>
-                    </div>
-                    <div class="min-w-0">
-                        <h3 class="text-sm font-black text-indigo-700 uppercase tracking-wider leading-none truncate">SisaJejakUang</h3>
-                        <p id="mobile-header-subtitle" class="text-[11px] font-bold text-slate-500 truncate mt-0.5">Menu Pengguna</p>
+                    <!-- Ikon Menu Navigasi (Render Dinamis lewat JS) -->
+                    <div class="flex flex-col gap-3 w-full items-center" id="dock-menu-items">
+                        <!-- Diisi dinamis lewat JS -->
                     </div>
                 </div>
-                <div class="flex items-center gap-2 flex-shrink-0">
-                    <button id="mobile-admin-chat-btn" onclick="showAdminPage('chats')" class="hidden relative min-h-[44px] min-w-[44px] px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold flex items-center justify-center gap-1.5 border border-slate-200" title="Chat Pengguna" aria-label="Chat Pengguna">
-                        <i data-lucide="messages-square" class="w-4 h-4"></i>
-                        <span>Chat</span>
-                        <span id="mobile-admin-chat-badge" class="hidden absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-black items-center justify-center"></span>
-                    </button>
-                    <button id="mobile-export-sql-btn" onclick="downloadSQLScript()" class="hidden min-h-[44px] px-3 rounded-xl bg-indigo-50 text-indigo-700 text-xs font-bold flex items-center gap-1.5 border border-indigo-100" title="Ekspor SQL">
-                        <i data-lucide="download" class="w-4 h-4"></i>
-                        <span>SQL</span>
-                    </button>
+
+                <!-- Bagian Bawah: Peralihan Mode & Logout -->
+                <div class="flex flex-col items-center gap-2.5 w-full">
                     <?php if ($current_user['role'] === 'admin'): ?>
-                    <button onclick="switchRole(currentRole === 'admin' ? 'user' : 'admin')" id="mobile-btn-mode-toggle" class="min-h-[44px] min-w-[44px] px-3 rounded-xl bg-indigo-600 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm" title="Ubah Mode Tampilan">
-                        <i data-lucide="shuffle" class="w-4 h-4"></i>
-                        <span id="mobile-mode-label">Mode</span>
+                    <button
+                        type="button"
+                        onclick="switchRole(currentRole === 'admin' ? 'user' : 'admin')"
+                        id="btn-mode-toggle"
+                        class="w-11 h-11 rounded-2xl bg-indigo-500/60 hover:bg-indigo-500 text-white flex items-center justify-center transition-colors"
+                        title="Beralih Mode Tampilan"
+                    >
+                        <i data-lucide="arrow-left-right" class="w-5 h-5"></i>
                     </button>
                     <?php endif; ?>
+
+                    <button
+                        type="button"
+                        onclick="handleLogout()"
+                        class="w-11 h-11 rounded-2xl text-indigo-100 hover:bg-rose-500 hover:text-white flex items-center justify-center transition-colors"
+                        title="Keluar"
+                    >
+                        <i data-lucide="log-out" class="w-5 h-5"></i>
+                    </button>
                 </div>
-            </header>
+            </div>
+
+            <!-- Pane 2: Detail Menu Navigasi & Tombol Aksi -->
+            <div class="w-60 bg-white border-r border-slate-200 flex flex-col justify-between p-5">
+                <div>
+                    <div class="mb-6">
+                        <p class="text-[11px] font-black uppercase tracking-widest text-indigo-600">
+                            SisaJejakUang
+                        </p>
+                        <h2 class="text-lg font-black text-slate-800 mt-0.5" id="nav-pane-title">Menu Pengguna</h2>
+                        <p class="text-xs text-slate-400 font-semibold truncate mt-0.5"><?= htmlspecialchars($current_user['name']) ?></p>
+                    </div>
+
+                    <!-- Tautan Menu Navigasi (Render Dinamis lewat JS) -->
+                    <nav class="space-y-1.5" id="nav-pane-links">
+                        <!-- Diisi dinamis lewat JS -->
+                    </nav>
+                </div>
+
+                <!-- Bagian Bawah Pane 2: Switch Mode & Tombol Aksi Cepat (Render Dinamis lewat JS) -->
+                <div class="space-y-2.5 pt-4 border-t border-slate-100" id="nav-pane-action-container">
+                    <!-- Diisi dinamis lewat JS -->
+                </div>
+            </div>
+        </aside>
+
+        <!-- HEADER MOBILE (< 768px) -->
+        <header id="mobile-top-header" class="md:hidden sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200 px-4 py-3 flex items-center justify-between gap-2">
+            <div>
+                <h1 class="text-base font-black text-slate-800 leading-tight">SisaJejakUang</h1>
+                <p id="mobile-header-subtitle" class="text-[11px] font-bold text-indigo-600">Mode Pengguna</p>
+            </div>
+            <div class="flex items-center gap-1.5 flex-shrink-0">
+                <button id="mobile-admin-chat-btn" onclick="showAdminPage('chats')" class="hidden relative min-h-[40px] px-2.5 rounded-xl bg-indigo-50 text-indigo-700 text-xs font-bold inline-flex items-center gap-1" title="Chat Pengguna" aria-label="Chat Pengguna">
+                    <i data-lucide="message-square" class="w-4 h-4"></i>
+                    <span>Chat</span>
+                    <span id="mobile-admin-chat-badge" class="hidden px-1.5 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-black leading-none"></span>
+                </button>
+                <button id="mobile-export-sql-btn" onclick="downloadSQLScript()" class="hidden min-h-[40px] px-2.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold inline-flex items-center gap-1" title="Ekspor SQL">
+                    <i data-lucide="download" class="w-4 h-4"></i>
+                    <span>SQL</span>
+                </button>
+                <?php if ($current_user['role'] === 'admin'): ?>
+                <button onclick="switchRole(currentRole === 'admin' ? 'user' : 'admin')" id="mobile-btn-mode-toggle" class="min-h-[40px] px-3 rounded-xl bg-indigo-600 text-white text-xs font-bold inline-flex items-center gap-1.5" title="Ubah Mode Tampilan">
+                    <i data-lucide="arrow-left-right" class="w-3.5 h-3.5"></i>
+                    <span id="mobile-mode-label">Ke Admin</span>
+                </button>
+                <?php endif; ?>
+            </div>
+        </header>
+
+        <!-- AREA KONTEN UTAMA (Kanan Penuh) -->
+        <main id="main-content" class="md:pl-[19rem] lg:pl-[20rem] pb-24 md:pb-10">
+            <div class="max-w-7xl mx-auto p-4 sm:p-6 lg:p-8">
             
             <!-- VIEW MODE PENGGUNA (USER) -->
             <div id="view-user" class="space-y-8">
@@ -357,15 +381,24 @@ if (!isset($_SESSION['chat_csrf_token'])) {
                             <!-- 3 Indikator Berbobot + Kontribusi Poin -->
                             <div id="u-health-indicators" class="space-y-3 mt-4 pt-4 border-t border-slate-100"></div>
 
-                            <!-- Penyebab Penurunan & Rekomendasi (maks 3) -->
-                            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4 pt-4 border-t border-slate-100">
-                                <div>
-                                    <p class="text-[11px] font-black text-slate-400 uppercase tracking-wider mb-2">Penyebab Penurunan Terbesar</p>
-                                    <ul id="u-health-penalties" class="space-y-1.5 text-xs text-slate-600 font-medium"></ul>
-                                </div>
-                                <div>
-                                    <p class="text-[11px] font-black text-slate-400 uppercase tracking-wider mb-2">Rekomendasi</p>
-                                    <ul id="u-health-recommendations" class="space-y-1.5 text-xs text-slate-600 font-medium"></ul>
+                            <!-- Penyebab Penurunan & Rekomendasi (maks 3, collapsible) -->
+                            <div class="mt-4 pt-4 border-t border-slate-100">
+                                <button type="button" id="btn-toggle-dash-insights" onclick="toggleDashSection('insights')" class="w-full flex items-center justify-between text-left py-1 group">
+                                    <span class="text-[11px] font-black text-slate-500 uppercase tracking-wider group-hover:text-indigo-600 transition-colors">Analisis Penurunan Skor &amp; Rekomendasi</span>
+                                    <span class="text-xs font-bold text-indigo-600 flex items-center gap-1">
+                                        <span id="lbl-toggle-dash-insights">Tampilkan</span>
+                                        <i data-lucide="chevron-down" id="ico-toggle-dash-insights" class="w-4 h-4 transition-transform"></i>
+                                    </span>
+                                </button>
+                                <div id="u-dash-insights-body" class="hidden grid grid-cols-1 md:grid-cols-2 gap-4 mt-3">
+                                    <div>
+                                        <p class="text-[11px] font-black text-slate-400 uppercase tracking-wider mb-2">Penyebab Penurunan Terbesar</p>
+                                        <ul id="u-health-penalties" class="space-y-1.5 text-xs text-slate-600 font-medium"></ul>
+                                    </div>
+                                    <div>
+                                        <p class="text-[11px] font-black text-slate-400 uppercase tracking-wider mb-2">Rekomendasi</p>
+                                        <ul id="u-health-recommendations" class="space-y-1.5 text-xs text-slate-600 font-medium"></ul>
+                                    </div>
                                 </div>
                             </div>
                         </div>
@@ -403,31 +436,42 @@ if (!isset($_SESSION['chat_csrf_token'])) {
                             <h3 id="u-stat-budget-used" class="text-2xl font-black text-emerald-600 tracking-tight">Rp 0</h3>
                         </div>
                     </div>
+                </div>
 
-                    <!-- Ringkasan Prioritas Anggaran (Primer, Sekunder, Tersier) -->
-                    <div class="glass-card p-6 rounded-3xl shadow-sm mt-6 space-y-4">
-                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                            <div>
-                                <h4 class="font-bold text-slate-800 text-sm flex items-center gap-2">
-                                    <i data-lucide="layers" class="w-4 h-4 text-indigo-600"></i> Alokasi Tingkat Prioritas Anggaran
-                                </h4>
-                                <p class="text-[11px] text-slate-400 font-medium">Distribusi pos anggaran Anda berdasarkan tingkat kepentingan Primer, Sekunder, dan Tersier.</p>
-                            </div>
-                            <button onclick="showUserPage('accounts')" class="text-[11px] font-bold text-indigo-600 hover:text-indigo-800 self-start sm:self-auto">Atur Prioritas &rarr;</button>
+                <!-- GRAFIK PENGELUARAN BULANAN USER -->
+                <div class="glass-card p-6 rounded-3xl shadow-sm space-y-4">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <div>
+                            <h4 class="font-bold text-slate-800 text-sm flex items-center gap-2">
+                                <i data-lucide="trending-up" class="w-4 h-4 text-indigo-600"></i>
+                                Grafik Pengeluaran Bulanan
+                            </h4>
+                            <p id="user-monthly-chart-meta" class="text-xs text-slate-400 font-medium">Tren pengeluaran harian pada bulan berjalan.</p>
                         </div>
-                        <div id="u-priority-budgets-grid" class="grid grid-cols-1 md:grid-cols-3 gap-4"></div>
+                        <div class="flex items-center gap-3 text-xs">
+                            <span class="bg-rose-50 text-rose-700 border border-rose-100 px-3 py-1 rounded-full font-black">
+                                Total: <span id="user-monthly-total">Rp 0</span>
+                            </span>
+                        </div>
+                    </div>
+                    <div id="user-monthly-chart" class="w-full flex items-center justify-center min-h-[160px]">
+                        <p class="text-xs text-slate-400 italic">Memuat grafik pengeluaran bulanan...</p>
                     </div>
                 </div>
 
-                <!-- KOMPOSISI 30 HARI (v2 K4: tanpa grafik 7 hari user) -->
+                <!-- KOMPOSISI 30 HARI (Collapsible) -->
                 <div class="glass-card p-6 rounded-3xl shadow-sm space-y-4">
-                    <div class="flex justify-between items-center">
+                    <button type="button" id="btn-toggle-dash-comp" onclick="toggleDashSection('comp')" class="w-full flex justify-between items-center text-left gap-3 group">
                         <div>
-                            <h4 class="font-bold text-slate-800 text-sm">Komposisi Pengeluaran 30 Hari</h4>
-                            <p class="text-xs text-slate-400 font-medium">Proporsi pengeluaran per tingkat anggaran terhadap batas porsi (Bebas &amp; tanpa tingkat dihitung Tersier).</p>
+                            <h4 class="font-bold text-slate-800 text-sm group-hover:text-indigo-600 transition-colors">Komposisi Pengeluaran 30 Hari</h4>
+                            <p class="text-xs text-slate-400 font-medium">Proporsi pengeluaran 30 hari per tingkat prioritas dan skor penalti harian masing-masing tingkat (Bebas &amp; tanpa tingkat dihitung Tersier).</p>
                         </div>
-                    </div>
-                    <div id="u-composition-card" class="space-y-3"></div>
+                        <span class="text-xs font-bold text-indigo-600 flex items-center gap-1 flex-shrink-0">
+                            <span id="lbl-toggle-dash-comp">Tampilkan</span>
+                            <i data-lucide="chevron-down" id="ico-toggle-dash-comp" class="w-4 h-4 transition-transform"></i>
+                        </span>
+                    </button>
+                    <div id="u-composition-card" class="hidden space-y-3 pt-2 border-t border-slate-100"></div>
                 </div>
                     <div class="glass-card overflow-hidden p-6 shadow-sm">
                         <div class="flex flex-col sm:flex-row justify-between sm:items-center gap-2 mb-4">
@@ -467,10 +511,39 @@ if (!isset($_SESSION['chat_csrf_token'])) {
                             <button onclick="openManageTiersModal()" class="bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 px-4 py-2.5 rounded-xl font-bold text-sm shadow-sm flex items-center gap-1.5 min-h-[44px]">
                                 <i data-lucide="layers" class="w-4 h-4 text-indigo-600"></i> Kelola Tingkat
                             </button>
+                            <button onclick="openIncomeBatchModal()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2.5 rounded-xl font-bold text-sm shadow-lg shadow-emerald-100 flex items-center gap-1.5 min-h-[44px]">
+                                <i data-lucide="plus-circle" class="w-4 h-4"></i> Tambah Pemasukan
+                            </button>
                             <button onclick="openCreateAccountModal()" class="bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2.5 rounded-xl font-bold text-sm shadow-lg shadow-indigo-100 min-h-[44px]">Buat Buku Tabungan</button>
                         </div>
                     </div>
-                    <div id="u-accounts-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"></div>
+                    <div id="u-accounts-grid" class="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start"></div>
+
+                    <!-- Riwayat Pemasukan Terbaru -->
+                    <div class="glass-card p-6 rounded-3xl shadow-sm space-y-4">
+                        <div class="flex flex-wrap justify-between items-center gap-2 border-b border-slate-100 pb-3">
+                            <div>
+                                <h3 class="font-bold text-slate-800 text-sm flex items-center gap-2">
+                                    <i data-lucide="arrow-down-circle" class="w-4 h-4 text-emerald-600"></i> Riwayat Pemasukan Terbaru
+                                </h3>
+                                <p class="text-[11px] text-slate-400 font-medium">Menampilkan pemasukan manual maupun otomatis bulanan dari seluruh buku tabungan Anda.</p>
+                            </div>
+                        </div>
+                        <div class="overflow-x-auto max-h-72 overflow-y-auto">
+                            <table class="w-full text-left text-xs">
+                                <thead class="bg-slate-50 text-slate-400 font-bold uppercase text-[11px] sticky top-0">
+                                    <tr>
+                                        <th class="px-4 py-2.5">Tanggal</th>
+                                        <th class="px-4 py-2.5">Buku Tabungan</th>
+                                        <th class="px-4 py-2.5">Keterangan</th>
+                                        <th class="px-4 py-2.5">Mode</th>
+                                        <th class="px-4 py-2.5 text-right">Nominal</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="u-incomes-tbody" class="divide-y divide-slate-100"></tbody>
+                            </table>
+                        </div>
+                    </div>
                 </div>
 
                 <!-- Halaman User: Transactions & Custom Categories -->
@@ -498,7 +571,7 @@ if (!isset($_SESSION['chat_csrf_token'])) {
                         <!-- NERACA BUKU BESAR (Sisi Kanan Kategori Custom) -->
                         <div class="glass-card p-6 rounded-3xl shadow-sm flex flex-col justify-between h-full space-y-4">
                             <div>
-                                <div class="border-b border-slate-100 pb-3 flex justify-between items-start gap-2">
+                                <div class="border-b border-slate-100 pb-3 flex flex-wrap justify-between items-start gap-2">
                                     <div>
                                         <h3 class="font-extrabold text-indigo-950 text-sm flex items-center gap-1.5">
                                             <i data-lucide="book-marked" class="text-indigo-600 w-4.5 h-4.5"></i> Buku Besar
@@ -507,9 +580,14 @@ if (!isset($_SESSION['chat_csrf_token'])) {
                                             Memantau debit, kredit, dan saldo.
                                         </p>
                                     </div>
-                                    <button onclick="previewLedgerPDF()" class="min-h-[44px] bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-2 rounded-lg text-[11px] font-bold transition-all flex items-center justify-center gap-1 shadow-md shadow-indigo-100 flex-shrink-0">
-                                        <i data-lucide="printer" class="w-3.5 h-3.5"></i> Cetak PDF
-                                    </button>
+                                    <div class="flex flex-wrap gap-1.5 flex-shrink-0">
+                                        <button type="button" onclick="openLedgerExportModal()" class="min-h-[44px] bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-2 rounded-lg text-[11px] font-bold transition-all flex items-center justify-center gap-1 shadow-md shadow-emerald-100">
+                                            <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i> Ekspor Excel / CSV
+                                        </button>
+                                        <button type="button" onclick="openMoneyTrailModal()" class="min-h-[44px] bg-gradient-to-r from-indigo-600 to-blue-500 hover:from-indigo-700 hover:to-blue-600 text-white px-3 py-2 rounded-lg text-[11px] font-bold transition-all flex items-center justify-center gap-1 shadow-md shadow-indigo-100">
+                                            <i data-lucide="sparkles" class="w-3.5 h-3.5"></i> Your Money Trail
+                                        </button>
+                                    </div>
                                 </div>
 
                                 <!-- Pengendali Filter & Rentang Waktu -->
@@ -580,7 +658,7 @@ if (!isset($_SESSION['chat_csrf_token'])) {
                                         </button>
                                         <button type="button" id="u-cal-today-btn" onclick="resetCalendarToCurrentMonth()" class="min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-bold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 transition-colors">Bulan Ini</button>
                                     </div>
-                                    <div id="u-cal-score-badge" class="hidden"></div>
+                                    <div id="u-cal-score-badge"></div>
                                 </div>
 
                                 <!-- Grid Hari (Senin - Minggu) -->
@@ -591,12 +669,12 @@ if (!isset($_SESSION['chat_csrf_token'])) {
                                     <div class="py-1">Kam</div>
                                     <div class="py-1">Jum</div>
                                     <div class="py-1">Sab</div>
-                                    <div class="py-1">Min</div>
+                                    <div class="py-1 text-rose-600">Min</div>
                                 </div>
                                 <div id="u-cal-grid" class="grid grid-cols-7 gap-1 sm:gap-2"></div>
 
                                 <!-- Ringkasan Bawah Kalender -->
-                                <div id="u-cal-summary" class="grid grid-cols-2 lg:grid-cols-4 gap-3 pt-4 border-t border-slate-100 text-xs"></div>
+                                <div id="u-cal-summary" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 pt-4 border-t border-slate-100 text-xs"></div>
                             </div>
                         </div>
 
@@ -781,18 +859,6 @@ if (!isset($_SESSION['chat_csrf_token'])) {
                             </div>
                         </div>
                         </div>
-                    </div>
-
-                    <!-- SEBARAN PRIORITAS ANGGARAN EKOSISTEM -->
-                    <div class="glass-card p-6 rounded-3xl shadow-sm space-y-4">
-                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                            <div>
-                                <h4 class="text-xs font-black text-slate-400 uppercase tracking-widest">Sebaran Prioritas Anggaran Ekosistem</h4>
-                                <p class="text-xs text-slate-500 font-medium">Akumulasi alokasi & pemakaian pos anggaran pengguna berdasarkan tingkat Primer, Sekunder, dan Tersier.</p>
-                            </div>
-                            <span class="text-[10px] bg-indigo-50 text-indigo-700 px-3 py-1 rounded-full font-bold uppercase tracking-wider self-start sm:self-auto">3 Tingkat Prioritas</span>
-                        </div>
-                        <div id="admin-priority-budgets-grid" class="grid grid-cols-1 md:grid-cols-3 gap-4"></div>
                     </div>
 
                     <!-- BARIS GRAFIK TREN & COMPARISON -->
@@ -988,7 +1054,7 @@ if (!isset($_SESSION['chat_csrf_token'])) {
                         <div class="glass-card p-6 rounded-3xl border-l-4 border-indigo-600 space-y-3">
                             <h4 class="font-bold flex items-center gap-2"><i data-lucide="pie-chart" class="w-5 h-5 text-indigo-600"></i> Kesehatan Finansial &amp; Kepatuhan Anggaran</h4>
                             <p class="text-xs text-slate-500 leading-relaxed">
-                                <b>Skor Kesehatan Finansial</b> (0–100) dihitung terpusat dari tiga indikator berbobot: <b>Ketahanan &amp; Kecukupan Saldo</b> (35%: rasio saldo awal <i>R</i>, ketahanan 60 hari <i>Q</i>, dan kecukupan dana terhadap sisa limit per buku <i>K</i>), <b>Kepatuhan Anggaran Berbobot Tingkat &amp; Laju</b> (40%: menggabungkan pemakaian aktual serta proyeksi akhir bulan mulai hari ke-5; anggaran tanpa tingkat otomatis memakai <b>Tersier</b>), serta <b>Komposisi Pengeluaran 30 Hari</b> (25%). Tersedia pelicinan awal bulan (hari 1–9), guardrail saldo habis (&le; 39), label keyakinan data (Rendah/Sedang/Tinggi), dan snapshot beku bulanan di <code>tb_skor_bulanan</code>. <b>Rasio Kepatuhan Anggaran</b> mengukur persentase pos anggaran bulan berjalan dengan pemakaian &le; limit efektif (termasuk rollover maks. 50% limit dasar).
+                                <b>Skor Kesehatan Finansial</b> (0–100) direset menjadi 100 tiap awal bulan tanpa pelicinan dan dihitung dari tiga indikator berbobot: <b>Ketahanan Saldo &amp; Dana Sisa</b> (35%: kepatuhan jatah harian dana bebas di luar anggaran, otomatis tingkat <b>Tersier</b>), <b>Kepatuhan Jatah Harian Anggaran</b> (40%: pembulatan ke atas jatah hari terpakai dan hari pinjam masa depan dengan penalti seragam <code>-5</code>/hari; anggaran tanpa tingkat otomatis memakai <b>Tersier</b>), serta <b>Komposisi Prioritas Pengeluaran</b> (25%: penalti kustom 3 tingkat tetap <b>Primer</b> bawaan <code>-1</code>, <b>Sekunder</b> <code>-3</code>, <b>Tersier</b> <code>-5</code> poin/hari). Tersedia guardrail saldo habis (&le; 39), label keyakinan data (Rendah/Sedang/Tinggi), dan snapshot beku bulanan di <code>tb_skor_bulanan</code>. <b>Rasio Kepatuhan Anggaran</b> mengukur persentase pos anggaran bulan berjalan dengan pemakaian &le; limit efektif (termasuk rollover maks. 50% limit dasar).
                             </p>
                         </div>
                         <div class="glass-card p-6 rounded-3xl border-l-4 border-sky-600 space-y-3">
@@ -1062,16 +1128,17 @@ if (!isset($_SESSION['chat_csrf_token'])) {
                     </div>
                 </div>
             </div>
+            </div>
         </main>
     </div>
 
     <!-- BOTTOM NAVIGATION MOBILE (< 768px) -->
-    <nav id="mobile-bottom-nav" class="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 px-1 py-1.5 grid grid-cols-5 gap-1 shadow-[0_-4px_20px_rgba(15,23,42,0.06)]">
+    <nav id="mobile-bottom-nav" class="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white border-t border-slate-200 grid grid-cols-5">
         <!-- Diisi dinamis lewat JS -->
     </nav>
 
     <!-- FAB CATAT PENGELUARAN MOBILE (< 768px, hanya mode User) -->
-    <button id="mobile-fab-trx" onclick="openNewTransactionModal()" class="md:hidden fixed bottom-20 right-4 z-40 w-14 h-14 min-w-[56px] min-h-[56px] rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white shadow-xl shadow-indigo-200 flex items-center justify-center transition-all" title="Catat Pengeluaran" aria-label="Catat Pengeluaran">
+    <button id="mobile-fab-trx" onclick="openNewTransactionModal()" class="md:hidden fixed bottom-20 right-4 z-40 w-14 h-14 min-h-[44px] rounded-full bg-indigo-600 hover:bg-indigo-700 text-white shadow-xl flex items-center justify-center active:scale-95 transition-transform" title="Catat Pengeluaran Cepat" aria-label="Catat Pengeluaran Cepat">
         <i data-lucide="plus" class="w-6 h-6"></i>
     </button>
 
@@ -1151,34 +1218,33 @@ if (!isset($_SESSION['chat_csrf_token'])) {
         </div>
     </div>
 
-    <!-- MODAL USER: KELOLA TINGKAT ANGGARAN -->
+    <!-- MODAL USER: KELOLA TINGKAT ANGGARAN (3 TINGKAT TETAP + PENALTI KUSTOM) -->
     <div id="modal-manage-tiers" class="fixed inset-0 z-[60] hidden flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
         <div class="bg-white rounded-[2rem] w-full max-w-2xl max-h-[90vh] overflow-y-auto shadow-2xl p-6 md:p-8 space-y-6">
             <div class="flex justify-between items-center border-b border-slate-100 pb-4">
                 <div>
-                    <h3 class="text-xl font-black text-slate-800">Kelola Tingkat Anggaran</h3>
-                    <p class="text-xs text-slate-400 font-medium">Atur tingkat prioritas (Primer, Sekunder, Tersier, atau kustom) serta batas porsi 30 hari.</p>
+                    <h3 class="text-xl font-black text-slate-800">Kelola Penalti Tingkat Anggaran</h3>
+                    <p class="text-xs text-slate-400 font-medium">Sistem menggunakan 3 tingkat tetap (Primer, Sekunder, Tersier). Anda dapat menyesuaikan skor penalti per hari pinjam (bawaan: -1, -3, -5).</p>
                 </div>
                 <button onclick="closeModal('modal-manage-tiers')" class="p-2 text-slate-400 min-h-[44px] min-w-[44px] flex items-center justify-center"><i data-lucide="x"></i></button>
             </div>
 
-            <form id="form-tier" class="grid grid-cols-1 md:grid-cols-4 gap-3 bg-slate-50 p-4 rounded-2xl border border-slate-200 items-end">
+            <form id="form-tier" class="hidden grid grid-cols-1 md:grid-cols-3 gap-3 bg-slate-50 p-4 rounded-2xl border border-slate-200 items-end">
                 <input type="hidden" id="tier-edit-id">
                 <div class="md:col-span-2">
-                    <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Nama Tingkat</label>
-                    <input type="text" id="tier-name" placeholder="Misal: Investasi" required class="w-full bg-white border border-slate-200 rounded-xl px-3 py-2.5 text-xs font-bold outline-none focus:border-indigo-500">
+                    <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Tingkat Prioritas</label>
+                    <input type="text" id="tier-name" disabled class="w-full bg-slate-100 border border-slate-200 rounded-xl px-3 py-2.5 text-xs font-bold text-slate-700 outline-none">
                 </div>
                 <div>
-                    <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Urutan (1–20)</label>
-                    <input type="number" id="tier-urutan" min="1" max="20" value="4" required class="w-full bg-white border border-slate-200 rounded-xl px-3 py-2.5 text-xs font-bold outline-none focus:border-indigo-500">
+                    <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Besaran Penalti / Hari</label>
+                    <input type="number" id="tier-penalti" min="0" max="100" step="0.5" placeholder="5" required class="w-full bg-white border border-slate-200 rounded-xl px-3 py-2.5 text-xs font-bold outline-none focus:border-indigo-500">
                 </div>
-                <div>
-                    <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Batas Porsi (%)</label>
-                    <input type="number" id="tier-batas" min="0" max="100" step="0.1" placeholder="Kosong = bebas" class="w-full bg-white border border-slate-200 rounded-xl px-3 py-2.5 text-xs font-bold outline-none focus:border-indigo-500">
-                </div>
-                <div class="md:col-span-4 flex justify-end gap-2">
-                    <button type="button" id="tier-cancel-btn" onclick="resetTierForm()" class="hidden px-4 py-2 rounded-xl text-xs font-bold bg-slate-200 text-slate-700 min-h-[44px]">Batal Ubah</button>
-                    <button type="submit" id="tier-submit-btn" class="px-5 py-2 rounded-xl text-xs font-black bg-indigo-600 hover:bg-indigo-700 text-white uppercase tracking-wider min-h-[44px]">Tambah Tingkat</button>
+                <div class="md:col-span-3 flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <p class="text-[11px] text-slate-400 font-medium">Isi angka positif (mis. 5 berarti -5 poin per hari pinjam).</p>
+                    <div class="flex gap-2">
+                        <button type="button" id="tier-cancel-btn" onclick="resetTierForm()" class="px-4 py-2 rounded-xl text-xs font-bold bg-slate-200 text-slate-700 min-h-[44px]">Batal</button>
+                        <button type="submit" id="tier-submit-btn" class="px-5 py-2 rounded-xl text-xs font-black bg-indigo-600 hover:bg-indigo-700 text-white uppercase tracking-wider min-h-[44px]">Simpan Penalti</button>
+                    </div>
                 </div>
             </form>
 
@@ -1188,7 +1254,7 @@ if (!isset($_SESSION['chat_csrf_token'])) {
                         <tr>
                             <th class="px-4 py-3">Urutan</th>
                             <th class="px-4 py-3">Nama Tingkat</th>
-                            <th class="px-4 py-3">Batas Porsi</th>
+                            <th class="px-4 py-3">Penalti / Hari Pinjam</th>
                             <th class="px-4 py-3 text-center">Dipakai</th>
                             <th class="px-4 py-3 text-right">Aksi</th>
                         </tr>
@@ -1241,22 +1307,32 @@ if (!isset($_SESSION['chat_csrf_token'])) {
 
                 <p id="trx-past-month-note" class="hidden text-xs font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded-2xl px-4 py-2.5">Perubahan pada bulan yang sudah lewat tidak mengubah skor dan limit bulan tersebut.</p>
 
+                <div>
+                    <label class="block text-[11px] font-black text-slate-400 uppercase mb-1.5">Prioritas Pengeluaran</label>
+                    <input type="hidden" id="trx-importance" value="Kebutuhan">
+                    <div class="grid grid-cols-2 gap-2.5">
+                        <button type="button" id="btn-imp-kebutuhan" onclick="setTrxImportance('Kebutuhan')" class="min-h-[44px] py-3 rounded-2xl border text-xs font-black transition-colors bg-emerald-600 text-white border-emerald-600 shadow-sm">
+                            Kebutuhan
+                        </button>
+                        <button type="button" id="btn-imp-keinginan" onclick="setTrxImportance('Keinginan')" class="min-h-[44px] py-3 rounded-2xl border text-xs font-black transition-colors bg-white text-slate-600 border-slate-200 hover:bg-slate-50">
+                            Keinginan
+                        </button>
+                    </div>
+                </div>
+
                 <details id="trx-extra-details" class="bg-slate-50 border border-slate-200 rounded-2xl p-4">
-                    <summary class="cursor-pointer text-xs font-black text-slate-600 uppercase tracking-wider select-none">Detail tambahan (Prioritas &amp; Bukti Struk)</summary>
+                    <summary class="cursor-pointer text-xs font-black text-slate-600 uppercase tracking-wider select-none">Bukti Struk Belanja (Opsional)</summary>
                     <div class="space-y-4 mt-4">
                         <div>
-                            <label class="block text-[11px] font-black text-slate-400 uppercase mb-1">Prioritas Pengeluaran (Label)</label>
-                            <select id="trx-importance" required class="w-full bg-white border border-slate-200 rounded-2xl px-4 py-3.5 font-bold outline-none">
-                                <option value="Kebutuhan">Kebutuhan (Need)</option>
-                                <option value="Keinginan">Keinginan (Want)</option>
-                            </select>
-                        </div>
-                        <div>
-                            <label class="block text-[11px] font-black text-slate-400 uppercase mb-1">Bukti Struk Belanja (Foto)</label>
+                            <label class="block text-[11px] font-black text-slate-400 uppercase mb-1">Unggah Foto Struk</label>
                             <input type="file" id="trx-receipt" accept="image/*" class="w-full bg-white border border-slate-200 rounded-2xl px-4 py-3 font-semibold text-xs outline-none focus:border-rose-500">
-                            <div id="trx-receipt-preview-container" class="hidden mt-2 p-2 bg-white border border-slate-200 rounded-2xl flex items-center justify-between">
-                                <img id="trx-receipt-preview-img" src="" alt="Preview Struk" class="w-16 h-16 object-contain rounded-lg border">
-                                <button type="button" onclick="removeSelectedReceipt()" class="text-xs text-rose-500 font-bold hover:underline min-h-[44px] px-2">Hapus Foto</button>
+                            <p id="trx-receipt-size-info" class="hidden mt-1.5 text-[11px] font-bold text-indigo-600"></p>
+                            <div id="trx-receipt-preview-container" class="hidden mt-2 p-2 bg-white border border-slate-200 rounded-2xl flex items-center justify-between gap-3">
+                                <div class="flex items-center gap-3 min-w-0">
+                                    <img id="trx-receipt-preview-img" src="" alt="Preview Struk" class="w-16 h-16 object-contain rounded-lg border flex-shrink-0">
+                                    <span class="text-[11px] text-slate-500 font-semibold truncate">Pratinjau bukti struk tersimpan</span>
+                                </div>
+                                <button type="button" onclick="removeSelectedReceipt()" class="text-xs text-rose-500 font-bold hover:underline min-h-[44px] px-2 flex-shrink-0">Hapus Foto</button>
                             </div>
                         </div>
                     </div>
@@ -1313,6 +1389,126 @@ if (!isset($_SESSION['chat_csrf_token'])) {
                 <img id="receipt-viewer-img" src="" alt="Bukti Struk" class="max-w-full max-h-[450px] object-contain rounded-lg shadow-sm">
             </div>
             <button onclick="closeModal('modal-view-receipt')" class="w-full bg-slate-800 text-white font-black py-3 rounded-xl uppercase text-xs tracking-wider hover:bg-slate-950 transition-colors min-h-[44px]">Tutup Jendela</button>
+        </div>
+    </div>
+
+    <!-- MODAL USER: TAMBAH PEMASUKAN BATCH 2 KOLOM -->
+    <div id="modal-income-batch" class="fixed inset-0 z-[60] hidden flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm overflow-y-auto">
+        <div class="bg-white rounded-[2rem] w-full max-w-2xl max-h-[90vh] overflow-y-auto shadow-2xl p-6 md:p-8 space-y-5">
+            <div class="flex justify-between items-center border-b border-slate-100 pb-4">
+                <div>
+                    <h3 class="text-xl font-black text-slate-800">Tambah Pemasukan Buku Tabungan</h3>
+                    <p class="text-xs text-slate-400 font-medium">Isi nominal pemasukan per buku tabungan sekaligus (kosong / 0 otomatis dilewati).</p>
+                </div>
+                <button type="button" onclick="closeModal('modal-income-batch')" class="p-2 text-slate-400 hover:text-slate-600 min-h-[44px] min-w-[44px] flex items-center justify-center"><i data-lucide="x"></i></button>
+            </div>
+            <form id="form-income-batch" class="space-y-4">
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                        <label class="block text-[11px] font-black text-slate-400 uppercase mb-1">Mode Pemasukan</label>
+                        <select id="inc-mode" onchange="handleIncomeModeChange()" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-3 text-xs font-bold outline-none focus:border-emerald-500">
+                            <option value="manual">Manual</option>
+                            <option value="otomatis">Otomatis</option>
+                        </select>
+                    </div>
+                    <div id="inc-schedule-wrap" class="hidden">
+                        <label class="block text-[11px] font-black text-slate-400 uppercase mb-1">Jadwal Otomatis</label>
+                        <select id="inc-schedule" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-3 text-xs font-bold outline-none focus:border-emerald-500">
+                            <option value="sekali">Sekali Saja</option>
+                            <option value="bulanan">Berulang Setiap Bulan</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-black text-slate-400 uppercase mb-1">Tanggal Pemasukan</label>
+                        <input type="date" id="inc-date" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs font-bold outline-none focus:border-emerald-500">
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-[11px] font-black text-slate-400 uppercase mb-1">Keterangan (Opsional)</label>
+                    <input type="text" id="inc-note" placeholder="Contoh: Gaji bulanan, Bonus proyek, Setoran awal..." class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-xs font-semibold outline-none focus:border-emerald-500">
+                </div>
+                <div class="border border-slate-200 rounded-2xl overflow-hidden">
+                    <table class="w-full text-left text-xs">
+                        <thead class="bg-slate-50 text-slate-400 font-bold uppercase text-[11px]">
+                            <tr>
+                                <th class="px-4 py-3">Buku Tabungan</th>
+                                <th class="px-4 py-3 text-right">Nominal Pemasukan (Rp)</th>
+                            </tr>
+                        </thead>
+                        <tbody id="inc-books-tbody" class="divide-y divide-slate-100"></tbody>
+                    </table>
+                </div>
+                <div class="flex flex-col sm:flex-row gap-3 pt-2">
+                    <button type="button" onclick="closeModal('modal-income-batch')" class="flex-1 min-h-[44px] bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold py-3 rounded-2xl uppercase text-xs tracking-wider">Batal</button>
+                    <button type="submit" id="inc-submit-btn" class="flex-1 min-h-[44px] bg-emerald-600 hover:bg-emerald-700 text-white font-black py-3 rounded-2xl uppercase text-xs tracking-wider shadow-lg shadow-emerald-100">Simpan Pemasukan</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL USER: PRATINJAU & EKSPOR EXCEL / CSV BUKU BESAR -->
+    <div id="modal-ledger-export" class="fixed inset-0 z-[60] hidden flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm overflow-y-auto">
+        <div class="bg-white rounded-[2rem] w-full max-w-4xl max-h-[90vh] overflow-y-auto shadow-2xl p-5 md:p-8 space-y-5">
+            <div class="flex flex-wrap justify-between items-center gap-3 border-b border-slate-100 pb-4">
+                <div>
+                    <h3 class="text-xl font-black text-slate-800">Ekspor Laporan Buku Besar (Excel &amp; CSV)</h3>
+                    <p id="exp-period-label" class="text-xs text-slate-400 font-medium">Memuat rentang periode...</p>
+                </div>
+                <button type="button" onclick="closeModal('modal-ledger-export')" class="p-2 text-slate-400 hover:text-slate-600 min-h-[44px] min-w-[44px] flex items-center justify-center"><i data-lucide="x"></i></button>
+            </div>
+            <div class="flex flex-wrap items-end gap-3 bg-slate-50 p-3.5 rounded-2xl border border-slate-200">
+                <div class="flex-1 min-w-[200px]">
+                    <label class="block text-[11px] font-black text-slate-400 uppercase mb-1">Filter Buku Tabungan</label>
+                    <select id="exp-book-select" onchange="refreshLedgerExportPreview()" class="w-full bg-white border border-slate-200 rounded-xl px-3 py-2.5 text-xs font-bold outline-none focus:border-emerald-500">
+                        <option value="">Semua Buku Tabungan (Terpecah per Buku)</option>
+                    </select>
+                </div>
+                <button type="button" onclick="downloadLedgerExport('xlsx')" class="min-h-[44px] bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider flex items-center gap-2 shadow-md shadow-emerald-100">
+                    <i data-lucide="file-spreadsheet" class="w-4 h-4"></i> Unduh Excel (.xlsx)
+                </button>
+                <button type="button" onclick="downloadLedgerExport('csv')" class="min-h-[44px] bg-slate-800 hover:bg-slate-950 text-white px-4 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider flex items-center gap-2">
+                    <i data-lucide="file-text" class="w-4 h-4"></i> Unduh CSV (.csv)
+                </button>
+            </div>
+            <div id="exp-preview-body" class="space-y-4 text-xs">
+                <p class="text-slate-400 italic py-6 text-center">Memuat pratinjau laporan...</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL USER: YOUR MONEY TRAIL (REKAPAN SKOR BULANAN TAHUNAN) -->
+    <div id="modal-money-trail" class="fixed inset-0 z-[60] hidden flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm overflow-y-auto">
+        <div class="bg-white rounded-[2rem] w-full max-w-3xl max-h-[90vh] overflow-y-auto shadow-2xl p-5 md:p-8 space-y-5">
+            <div class="flex flex-wrap justify-between items-center gap-3 border-b border-slate-100 pb-4">
+                <div class="flex items-center gap-3">
+                    <h3 class="text-xl font-black text-slate-800">Your Money Trail</h3>
+                    <select id="mt-year-select" onchange="loadMoneyTrailYear(this.value)" class="bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-xl px-3 py-1.5 text-xs font-black outline-none"></select>
+                </div>
+                <button type="button" onclick="closeModal('modal-money-trail')" class="p-2 text-slate-400 hover:text-slate-600 min-h-[44px] min-w-[44px] flex items-center justify-center"><i data-lucide="x"></i></button>
+            </div>
+
+            <div id="mt-capture-area" class="rounded-3xl bg-gradient-to-br from-indigo-600 via-blue-600 to-cyan-500 p-6 text-white space-y-5 shadow-xl relative overflow-hidden">
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                        <p class="text-[11px] font-black uppercase tracking-widest text-indigo-100">SisaJejakUang · Kilas Tahunan</p>
+                        <h4 class="text-2xl font-black tracking-tight mt-0.5">Your Money Trail <span id="mt-banner-year"></span></h4>
+                        <p class="text-xs text-indigo-100 font-semibold mt-0.5"><?= htmlspecialchars($current_user['name']) ?></p>
+                    </div>
+                    <div class="bg-white/15 backdrop-blur-sm rounded-2xl px-4 py-2.5 text-right border border-white/20">
+                        <span class="block text-[10px] font-black uppercase tracking-wider text-indigo-100">Rata-rata Skor</span>
+                        <span id="mt-avg-score" class="text-2xl font-black">—</span>
+                        <span id="mt-recorded-meta" class="block text-[10px] font-bold text-indigo-100">0/12 bulan tercatat</span>
+                    </div>
+                </div>
+                <div id="mt-months-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3"></div>
+            </div>
+
+            <div class="flex flex-col sm:flex-row gap-3">
+                <button type="button" onclick="closeModal('modal-money-trail')" class="flex-1 min-h-[44px] bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold py-3 rounded-2xl uppercase text-xs tracking-wider">Tutup</button>
+                <button type="button" onclick="downloadMoneyTrailPDF()" class="flex-1 min-h-[44px] bg-indigo-600 hover:bg-indigo-700 text-white font-black py-3 rounded-2xl uppercase text-xs tracking-wider shadow-lg shadow-indigo-100 flex items-center justify-center gap-2">
+                    <i data-lucide="file-down" class="w-4 h-4"></i> Unduh PDF Your Money Trail
+                </button>
+            </div>
         </div>
     </div>
 
@@ -1402,17 +1598,35 @@ if (!isset($_SESSION['chat_csrf_token'])) {
         // --- DATA STATE (V2) ---
         let accounts = [];
         let transactions = [];
+        let incomes = [];
         let categories = [];
         let tiers = [];
         let notifications = [];
         let unreadCount = 0;
         let healthData = null;
+        let userOverviewData = null;
 
         const CURRENT_USER_ID = <?= (int) $_SESSION['user_id'] ?>;
         const CURRENT_USER_IS_SUPER_ADMIN = <?= (int) ($_SESSION['is_super_admin'] ?? 0) ?>;
         const INITIAL_ROLE = <?= json_encode($_SESSION['role']) ?>;
         const SESSION_ROLE = INITIAL_ROLE === 'admin' ? 'admin' : 'user';
         const CHAT_CSRF_TOKEN = <?= json_encode($_SESSION['chat_csrf_token']) ?>;
+        let CSRF_TOKEN = <?= json_encode($csrfToken) ?>;
+        (function setupGlobalCsrfFetch() {
+            const origFetch = window.fetch.bind(window);
+            window.fetch = function(input, init = {}) {
+                const url = typeof input === 'string' ? input : (input && input.url ? input.url : '');
+                const method = String((init && init.method) || (typeof input !== 'string' && input && input.method) || 'GET').toUpperCase();
+                if (method !== 'GET' && method !== 'HEAD' && url.includes('api/')) {
+                    const headers = new Headers((init && init.headers) || {});
+                    if (!headers.has('X-CSRF-TOKEN') && CSRF_TOKEN) {
+                        headers.set('X-CSRF-TOKEN', CSRF_TOKEN);
+                    }
+                    init = Object.assign({}, init, { headers });
+                }
+                return origFetch(input, init);
+            };
+        })();
         let currentRole = INITIAL_ROLE === 'admin' ? 'admin' : 'user';
 
         // --- CHAT STATE ---
@@ -1521,6 +1735,8 @@ if (!isset($_SESSION['chat_csrf_token'])) {
                         });
                         renderWeeklyLineChartSvg(chartEl, last7DaysData, 'weeklyChartGrad');
                     }
+                } else if (typeof renderUserMonthlyChart === 'function') {
+                    renderUserMonthlyChart();
                 }
             }, 150);
         });
@@ -1543,85 +1759,10 @@ if (!isset($_SESSION['chat_csrf_token'])) {
 
         // --- STRUK STATE ---
         let selectedReceiptBase64 = '';
+        let receiptRemoved = false;
 
-        // --- ACCORDION & PRIORITY FILTER STATE (BUKU TABUNGAN & ANGGARAN) ---
+        // --- ACCORDION STATE (BUKU TABUNGAN) ---
         let openBudgetsDropdowns = [];
-        let activeBudgetPriorityFilter = 'Semua';
-
-        const BUDGET_PRIORITY_ORDER = ['Primer', 'Sekunder', 'Tersier'];
-        const BUDGET_PRIORITY_META = {
-            Primer: {
-                label: 'Primer',
-                desc: 'Kebutuhan Pokok',
-                badgeClass: 'bg-indigo-100 text-indigo-700 border border-indigo-200',
-                barClass: 'bg-indigo-600',
-                cardClass: 'bg-indigo-50/50 border-indigo-100',
-                titleClass: 'text-indigo-900'
-            },
-            Sekunder: {
-                label: 'Sekunder',
-                desc: 'Penunjang',
-                badgeClass: 'bg-amber-100 text-amber-700 border border-amber-200',
-                barClass: 'bg-amber-500',
-                cardClass: 'bg-amber-50/50 border-amber-100',
-                titleClass: 'text-amber-900'
-            },
-            Tersier: {
-                label: 'Tersier',
-                desc: 'Gaya Hidup',
-                badgeClass: 'bg-purple-100 text-purple-700 border border-purple-200',
-                barClass: 'bg-purple-500',
-                cardClass: 'bg-purple-50/50 border-purple-100',
-                titleClass: 'text-purple-900'
-            }
-        };
-
-        function normalizeBudgetPriority(p) {
-            return BUDGET_PRIORITY_ORDER.includes(p) ? p : 'Primer';
-        }
-
-        function setBudgetPriorityFilter(filter) {
-            activeBudgetPriorityFilter = filter;
-            document.querySelectorAll('.prio-filter-btn').forEach(btn => {
-                const isSelected = btn.getAttribute('data-prio-filter') === filter;
-                btn.className = isSelected
-                    ? 'prio-filter-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-indigo-600 text-white transition-all'
-                    : 'prio-filter-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 transition-all';
-            });
-            renderUserAccounts();
-        }
-
-        function renderPrioritySummaryCards(summaryObj) {
-            return BUDGET_PRIORITY_ORDER.map(prio => {
-                const meta = BUDGET_PRIORITY_META[prio];
-                const stat = (summaryObj && summaryObj[prio]) ? summaryObj[prio] : { limit: 0, spent: 0, count: 0 };
-                const limit = Number(stat.limit || 0);
-                const spent = Number(stat.spent || 0);
-                const count = Number(stat.count || 0);
-                const perc = limit > 0 ? Math.min(100, Math.round((spent / limit) * 100)) : 0;
-                const isOver = limit > 0 && spent > limit;
-
-                return `
-                    <div class="${meta.cardClass} border rounded-2xl p-4 space-y-2.5">
-                        <div class="flex items-center justify-between">
-                            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase ${meta.badgeClass}">${meta.label}</span>
-                            <span class="text-[10px] font-bold text-slate-400">${count} Pos</span>
-                        </div>
-                        <div>
-                            <p class="text-[10px] font-semibold text-slate-400">${meta.desc}</p>
-                            <p class="text-sm font-black ${meta.titleClass}">${formatIDR(limit)}</p>
-                        </div>
-                        <div class="w-full bg-white h-1.5 rounded-full overflow-hidden border border-slate-100">
-                            <div class="h-full ${isOver ? 'bg-rose-500' : meta.barClass}" style="width: ${perc}%"></div>
-                        </div>
-                        <div class="flex justify-between text-[10px] font-bold ${isOver ? 'text-rose-600' : 'text-slate-500'}">
-                            <span>Pakai: ${formatIDR(spent)}</span>
-                            <span>${perc}%</span>
-                        </div>
-                    </div>
-                `;
-            }).join('');
-        }
 
         let adminUsersData = [];
         let adminLogsData = [];
@@ -1694,6 +1835,8 @@ if (!isset($_SESSION['chat_csrf_token'])) {
             setupCurrencyInputListeners();
             setupDelegatedListeners();
             setupChatForms();
+            setupIncomeBatchForm();
+            initDashCollapsibles();
 
             await loadData(currentRole);
             switchRole(currentRole);
@@ -1752,7 +1895,6 @@ if (!isset($_SESSION['chat_csrf_token'])) {
                     if (!btn) return;
                     const id = parseInt(btn.dataset.tierId, 10);
                     if (btn.dataset.tierAction === 'edit') editTier(id);
-                    else if (btn.dataset.tierAction === 'delete') deleteTier(id);
                 });
             }
 
@@ -1823,6 +1965,14 @@ if (!isset($_SESSION['chat_csrf_token'])) {
                 });
             }
 
+            const calSummary = document.getElementById('u-cal-summary');
+            if (calSummary) {
+                calSummary.addEventListener('click', (e) => {
+                    const btn = e.target.closest('button[data-open-snapshot]');
+                    if (btn) openSnapshotSummaryModal();
+                });
+            }
+
             const recentList = document.getElementById('u-recent-list');
             if (recentList) {
                 recentList.addEventListener('click', (e) => {
@@ -1882,6 +2032,7 @@ if (!isset($_SESSION['chat_csrf_token'])) {
             const mobileExportBtn = document.getElementById('mobile-export-sql-btn');
             const mobileAdminChatBtn = document.getElementById('mobile-admin-chat-btn');
             const mobileModeLabel = document.getElementById('mobile-mode-label');
+            const btnModeToggle = document.getElementById('btn-mode-toggle');
 
             if (!dockMenu || !paneLinks) return;
 
@@ -1890,18 +2041,28 @@ if (!isset($_SESSION['chat_csrf_token'])) {
             let actionHtml = '';
             let mobileNavHtml = '';
 
+            if (SESSION_ROLE === 'admin' && btnModeToggle) {
+                btnModeToggle.title = currentRole === 'admin' ? 'Beralih ke Mode Pengguna' : 'Beralih ke Mode Admin';
+            }
+
             if (currentRole === 'user') {
                 paneTitle.innerText = 'Menu Pengguna';
-                if (mobileSubtitle) mobileSubtitle.innerText = 'Menu Pengguna';
-                if (mobileExportBtn) mobileExportBtn.classList.add('hidden');
-                if (mobileAdminChatBtn) mobileAdminChatBtn.classList.add('hidden');
+                if (mobileSubtitle) mobileSubtitle.innerText = 'Mode Pengguna';
+                if (mobileExportBtn) {
+                    mobileExportBtn.classList.add('hidden');
+                    mobileExportBtn.classList.remove('inline-flex');
+                }
+                if (mobileAdminChatBtn) {
+                    mobileAdminChatBtn.classList.add('hidden');
+                    mobileAdminChatBtn.classList.remove('inline-flex');
+                }
                 if (mobileModeLabel) mobileModeLabel.innerText = 'Ke Admin';
                 if (mobileFab) mobileFab.classList.remove('hidden');
 
                 const userPages = [
-                    { id: 'dashboard', name: 'Dashboard', shortName: 'Beranda', icon: 'layout-dashboard', action: "showUserPage('dashboard')" },
-                    { id: 'accounts', name: 'Tabungan', shortName: 'Anggaran', icon: 'book-open', action: "showUserPage('accounts')" },
-                    { id: 'transactions', name: 'Transaksi', shortName: 'Transaksi', icon: 'arrow-right-left', action: "showUserPage('transactions')" },
+                    { id: 'dashboard', name: 'Beranda', shortName: 'Beranda', icon: 'layout-dashboard', action: "showUserPage('dashboard')" },
+                    { id: 'accounts', name: 'Buku Tabungan', shortName: 'Anggaran', icon: 'wallet', action: "showUserPage('accounts')" },
+                    { id: 'transactions', name: 'Transaksi & Kalender', shortName: 'Transaksi', icon: 'calendar-range', action: "showUserPage('transactions')" },
                     { id: 'notifications', name: 'Notifikasi', shortName: 'Notifikasi', icon: 'bell', action: "showUserPage('notifications')", badge: unreadCount },
                     { id: 'settings', name: 'Pengaturan Akun', shortName: 'Akun', icon: 'settings', action: "showUserPage('settings')" }
                 ];
@@ -1916,49 +2077,65 @@ if (!isset($_SESSION['chat_csrf_token'])) {
 
                 userPages.forEach(p => {
                     const isActive = p.id === activePage;
-                    const dockClass = isActive ? 'bg-white text-indigo-600 shadow-md' : 'text-indigo-200 hover:bg-indigo-700 hover:text-white';
-                    const linkClass = isActive ? 'bg-slate-100 text-indigo-600 shadow-sm' : 'text-slate-600 hover:bg-slate-50';
-                    const mobClass = isActive ? 'text-indigo-600 bg-indigo-50' : 'text-slate-500 hover:bg-slate-50';
-                    const badgeCount = p.badge || 0;
+                    const dockClass = isActive ? 'bg-white text-indigo-600 shadow-md' : 'text-indigo-100 hover:bg-white/15';
+                    const linkClass = isActive ? 'bg-indigo-50 text-indigo-700 font-black' : 'text-slate-600 hover:bg-slate-50 font-semibold';
+                    const mobClass = isActive ? 'text-indigo-600 font-black' : 'text-slate-500 font-semibold';
+                    const badgeCount = Number(p.badge || 0);
 
                     dockHtml += `
-                        <button onclick="${p.action}" class="relative p-3 rounded-xl transition-all ${dockClass}" title="${esc(p.name)}">
+                        <button type="button" onclick="${p.action}" class="relative w-11 h-11 rounded-2xl flex items-center justify-center transition-all ${dockClass}" title="${esc(p.name)}">
                             <i data-lucide="${p.icon}" class="w-5 h-5"></i>
-                            ${badgeCount > 0 ? `<span class="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[11px] font-black flex items-center justify-center">${badgeCount > 99 ? '99+' : badgeCount}</span>` : ''}
+                            ${badgeCount > 0 ? `<span class="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-black flex items-center justify-center border-2 border-indigo-600">${badgeCount > 99 ? '99+' : badgeCount}</span>` : ''}
                         </button>
                     `;
 
                     linksHtml += `
-                        <button onclick="${p.action}" class="w-full text-left px-4 py-2.5 rounded-xl text-sm font-bold transition-all flex items-center justify-between gap-2.5 ${linkClass}">
-                            <span class="flex items-center gap-2.5">
-                                <i data-lucide="${p.icon}" class="w-4 h-4"></i>
+                        <button type="button" onclick="${p.action}" class="w-full flex items-center justify-between px-3.5 py-2.5 rounded-2xl text-sm transition-colors text-left ${linkClass}">
+                            <span class="flex items-center gap-3">
+                                <i data-lucide="${p.icon}" class="w-4 h-4 shrink-0"></i>
                                 <span>${esc(p.name)}</span>
                             </span>
-                            ${badgeCount > 0 ? `<span class="px-2 py-0.5 rounded-full bg-rose-500 text-white text-[11px] font-black">${badgeCount > 99 ? '99+' : badgeCount}</span>` : ''}
+                            ${badgeCount > 0 ? `<span class="px-2 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-black">${badgeCount > 99 ? '99+' : badgeCount}</span>` : ''}
                         </button>
                     `;
 
                     mobileNavHtml += `
-                        <button onclick="${p.action}" class="relative min-h-[44px] px-1 py-1.5 rounded-xl flex flex-col items-center justify-center gap-0.5 transition-all ${mobClass}" title="${esc(p.name)}">
+                        <button type="button" onclick="${p.action}" class="relative min-h-[56px] min-w-[44px] flex flex-col items-center justify-center gap-0.5 text-[10px] py-1.5 ${mobClass}" title="${esc(p.name)}">
                             <div class="relative">
-                                <i data-lucide="${p.icon}" class="w-4 h-4"></i>
-                                ${badgeCount > 0 ? `<span class="absolute -top-1.5 -right-2 min-w-[16px] h-[16px] px-1 rounded-full bg-rose-500 text-white text-[11px] font-black flex items-center justify-center">${badgeCount > 99 ? '99+' : badgeCount}</span>` : ''}
+                                <i data-lucide="${p.icon}" class="w-5 h-5"></i>
+                                ${badgeCount > 0 ? `<span class="absolute -top-1.5 -right-2 min-w-[16px] h-4 px-1 rounded-full bg-rose-500 text-white text-[9px] font-black flex items-center justify-center">${badgeCount > 9 ? '9+' : badgeCount}</span>` : ''}
                             </div>
-                            <span class="text-[11px] font-bold leading-tight truncate max-w-full">${esc(p.shortName)}</span>
+                            <span class="truncate max-w-[60px]">${esc(p.shortName)}</span>
                         </button>
                     `;
                 });
 
+                if (SESSION_ROLE === 'admin') {
+                    actionHtml += `
+                        <button type="button" onclick="switchRole('admin')" class="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-2xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold transition-colors">
+                            <i data-lucide="arrow-left-right" class="w-4 h-4 text-indigo-600"></i>
+                            <span>Ke Mode Admin</span>
+                        </button>
+                    `;
+                }
+
                 actionHtml += `
-                    <button onclick="openNewTransactionModal()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3.5 px-4 rounded-xl text-sm flex items-center justify-center gap-2 shadow-lg shadow-indigo-100 transition-all">
-                        <i data-lucide="plus" class="w-4 h-4"></i> Catat Pengeluaran
+                    <button type="button" onclick="openNewTransactionModal()" class="w-full flex items-center justify-center gap-2 px-4 py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black shadow-md shadow-indigo-100 transition-colors">
+                        <i data-lucide="plus" class="w-4 h-4"></i>
+                        <span>Catat Pengeluaran</span>
                     </button>
                 `;
             } else {
                 paneTitle.innerText = 'Menu Admin';
-                if (mobileSubtitle) mobileSubtitle.innerText = 'Menu Admin';
-                if (mobileExportBtn) mobileExportBtn.classList.remove('hidden');
-                if (mobileAdminChatBtn) mobileAdminChatBtn.classList.remove('hidden');
+                if (mobileSubtitle) mobileSubtitle.innerText = 'Mode Admin';
+                if (mobileExportBtn) {
+                    mobileExportBtn.classList.remove('hidden');
+                    mobileExportBtn.classList.add('inline-flex');
+                }
+                if (mobileAdminChatBtn) {
+                    mobileAdminChatBtn.classList.remove('hidden');
+                    mobileAdminChatBtn.classList.add('inline-flex');
+                }
                 if (mobileModeLabel) mobileModeLabel.innerText = 'Ke User';
                 if (mobileFab) mobileFab.classList.add('hidden');
 
@@ -1967,13 +2144,13 @@ if (!isset($_SESSION['chat_csrf_token'])) {
                     : 0;
 
                 const adminPages = [
-                    { id: 'dashboard', name: 'Dashboard Global', shortName: 'Dashboard', icon: 'pie-chart', action: "showAdminPage('dashboard')", showOnMobile: true },
-                    { id: 'chats', name: 'Chat Pengguna', shortName: 'Chat', icon: 'messages-square', action: "showAdminPage('chats')", showOnMobile: false, badge: adminUnreadTotal },
-                    { id: 'categories', name: 'Master Kategori', shortName: 'Kategori', icon: 'tags', action: "showAdminPage('categories')", showOnMobile: true },
+                    { id: 'dashboard', name: 'Dashboard Admin', shortName: 'Dashboard', icon: 'layout-dashboard', action: "showAdminPage('dashboard')", showOnMobile: true },
+                    { id: 'chats', name: 'Chat Pengguna', shortName: 'Chat', icon: 'message-square', action: "showAdminPage('chats')", showOnMobile: false, badge: adminUnreadTotal },
+                    { id: 'categories', name: 'Kategori Master', shortName: 'Kategori', icon: 'folder-kanban', action: "showAdminPage('categories')", showOnMobile: true },
                     { id: 'users', name: 'Audit Pengguna', shortName: 'Pengguna', icon: 'users', action: "showAdminPage('users')", showOnMobile: true },
-                    { id: 'logs', name: 'Log Sistem', shortName: 'Log', icon: 'shield-alert', action: "showAdminPage('logs')", showOnMobile: true },
+                    { id: 'logs', name: 'Log Sistem', shortName: 'Log', icon: 'scroll-text', action: "showAdminPage('logs')", showOnMobile: true },
                     { id: 'guide', name: 'Panduan Admin', shortName: 'Panduan', icon: 'book-open', action: "showAdminPage('guide')", showOnMobile: false },
-                    { id: 'settings', name: 'Pengaturan Akun', shortName: 'Akun', icon: 'settings', action: "showAdminPage('settings')", showOnMobile: true }
+                    { id: 'settings', name: 'Pengaturan Admin', shortName: 'Akun', icon: 'settings', action: "showAdminPage('settings')", showOnMobile: true }
                 ];
 
                 let activePage = 'dashboard';
@@ -1986,44 +2163,55 @@ if (!isset($_SESSION['chat_csrf_token'])) {
 
                 adminPages.forEach(p => {
                     const isActive = p.id === activePage;
-                    const dockClass = isActive ? 'bg-white text-indigo-600 shadow-md' : 'text-indigo-200 hover:bg-indigo-700 hover:text-white';
-                    const linkClass = isActive ? 'bg-slate-100 text-indigo-600 shadow-sm' : 'text-slate-600 hover:bg-slate-50';
-                    const mobActive = isActive || (p.id === 'settings' && activePage === 'guide');
-                    const mobClass = mobActive ? 'text-indigo-600 bg-indigo-50' : 'text-slate-500 hover:bg-slate-50';
+                    const navActive = isActive || (p.id === 'settings' && activePage === 'guide');
+                    const dockClass = isActive ? 'bg-white text-indigo-600 shadow-md' : 'text-indigo-100 hover:bg-white/15';
+                    const linkClass = isActive ? 'bg-indigo-50 text-indigo-700 font-black' : 'text-slate-600 hover:bg-slate-50 font-semibold';
+                    const mobClass = navActive ? 'text-indigo-600 font-black' : 'text-slate-500 font-semibold';
                     const badgeVal = Number(p.badge || 0);
                     const chatBadgeHtml = p.id === 'chats'
-                        ? `<span id="admin-chat-nav-badge" class="${badgeVal > 0 ? 'flex' : 'hidden'} ml-auto min-w-[20px] h-5 px-1.5 rounded-full bg-rose-500 text-white text-[10px] font-black items-center justify-center">${badgeVal > 99 ? '99+' : badgeVal}</span>`
+                        ? `<span id="admin-chat-nav-badge" class="${badgeVal > 0 ? 'flex' : 'hidden'} px-2 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-black">${badgeVal > 99 ? '99+' : badgeVal}</span>`
                         : '';
 
-
                     dockHtml += `
-                        <button onclick="${p.action}" class="relative p-3 rounded-xl transition-all ${dockClass}" title="${esc(p.name)}">
+                        <button type="button" onclick="${p.action}" class="relative w-11 h-11 rounded-2xl flex items-center justify-center transition-all ${dockClass}" title="${esc(p.name)}">
                             <i data-lucide="${p.icon}" class="w-5 h-5"></i>
-                            ${p.id === 'chats' && badgeVal > 0 ? `<span class="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[11px] font-black flex items-center justify-center">${badgeVal > 99 ? '99+' : badgeVal}</span>` : ''}
+                            ${p.id === 'chats' && badgeVal > 0 ? `<span class="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-black flex items-center justify-center border-2 border-indigo-600">${badgeVal > 99 ? '99+' : badgeVal}</span>` : ''}
                         </button>
                     `;
 
                     linksHtml += `
-                        <button onclick="${p.action}" class="w-full text-left px-4 py-2.5 rounded-xl text-sm font-bold transition-all flex items-center gap-2.5 ${linkClass}">
-                            <i data-lucide="${p.icon}" class="w-4 h-4"></i>
-                            <span>${esc(p.name)}</span>
+                        <button type="button" onclick="${p.action}" class="w-full flex items-center justify-between px-3.5 py-2.5 rounded-2xl text-sm transition-colors text-left ${linkClass}">
+                            <span class="flex items-center gap-3">
+                                <i data-lucide="${p.icon}" class="w-4 h-4 shrink-0"></i>
+                                <span>${esc(p.name)}</span>
+                            </span>
                             ${chatBadgeHtml}
                         </button>
                     `;
 
                     if (p.showOnMobile) {
                         mobileNavHtml += `
-                            <button onclick="${p.action}" class="min-h-[44px] px-1 py-1.5 rounded-xl flex flex-col items-center justify-center gap-0.5 transition-all ${mobClass}" title="${esc(p.name)}">
-                                <i data-lucide="${p.icon}" class="w-4 h-4"></i>
-                                <span class="text-[11px] font-bold leading-tight truncate max-w-full">${esc(p.shortName)}</span>
+                            <button type="button" onclick="${p.action}" class="relative min-h-[56px] min-w-[44px] flex flex-col items-center justify-center gap-0.5 text-[10px] py-1.5 ${mobClass}" title="${esc(p.name)}">
+                                <i data-lucide="${p.icon}" class="w-5 h-5"></i>
+                                <span class="truncate max-w-[60px]">${esc(p.shortName)}</span>
                             </button>
                         `;
                     }
                 });
 
+                if (SESSION_ROLE === 'admin') {
+                    actionHtml += `
+                        <button type="button" onclick="switchRole('user')" class="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-2xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold transition-colors">
+                            <i data-lucide="arrow-left-right" class="w-4 h-4 text-indigo-600"></i>
+                            <span>Ke Mode Pengguna</span>
+                        </button>
+                    `;
+                }
+
                 actionHtml += `
-                    <button onclick="downloadSQLScript()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3.5 px-4 rounded-xl text-sm flex items-center justify-center gap-2 shadow-lg shadow-indigo-100 transition-all">
-                        <i data-lucide="download" class="w-4 h-4"></i> Ekspor SQL
+                    <button type="button" onclick="downloadSQLScript()" class="w-full flex items-center justify-center gap-2 px-4 py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black shadow-md shadow-indigo-100 transition-colors">
+                        <i data-lucide="download" class="w-4 h-4"></i>
+                        <span>Ekspor SQL</span>
                     </button>
                 `;
             }
@@ -2351,14 +2539,7 @@ if (!isset($_SESSION['chat_csrf_token'])) {
             const now = new Date();
             const todayStr = toLocalDateStr(now);
             dateInput.max = todayStr;
-
-            const accId = parseInt(document.getElementById('trx-account')?.value || '0', 10);
-            const acc = accounts.find(a => a.id === accId);
-            if (acc && acc.createdAt) {
-                dateInput.min = String(acc.createdAt).slice(0, 10);
-            } else {
-                dateInput.removeAttribute('min');
-            }
+            dateInput.removeAttribute('min');
             return todayStr;
         }
 
@@ -2383,12 +2564,35 @@ if (!isset($_SESSION['chat_csrf_token'])) {
             }
         }
 
+        function setTrxImportance(val) {
+            const normalized = val === 'Keinginan' ? 'Keinginan' : 'Kebutuhan';
+            const inp = document.getElementById('trx-importance');
+            const btnNeed = document.getElementById('btn-imp-kebutuhan');
+            const btnWant = document.getElementById('btn-imp-keinginan');
+            if (inp) inp.value = normalized;
+            if (btnNeed) {
+                btnNeed.className = 'min-h-[44px] py-3 rounded-2xl border text-xs font-black transition-colors ' + (
+                    normalized === 'Kebutuhan'
+                        ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
+                        : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                );
+            }
+            if (btnWant) {
+                btnWant.className = 'min-h-[44px] py-3 rounded-2xl border text-xs font-black transition-colors ' + (
+                    normalized === 'Keinginan'
+                        ? 'bg-amber-500 text-white border-amber-500 shadow-sm'
+                        : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                );
+            }
+        }
+
         function openNewTransactionModal(prefillDate = null) {
             editingTrxId = null;
             document.querySelector('#modal-transaction h3').innerText = 'Catat Pengeluaran';
             document.querySelector('#form-transaction button[type="submit"]').innerText = 'Simpan';
 
             document.getElementById('form-transaction').reset();
+            setTrxImportance('Kebutuhan');
             resetTransactionFormUpload();
             const details = document.getElementById('trx-extra-details');
             if (details) details.open = false;
@@ -2428,10 +2632,10 @@ if (!isset($_SESSION['chat_csrf_token'])) {
         function populateBudgetTierSelect(selectedId = null) {
             const sel = document.getElementById('add-budget-tingkat');
             if (!sel) return;
-            const autoOpt = `<option value="">Otomatis (Tersier — diabaikan jika ada anggaran lebih penting)</option>`;
+            const autoOpt = `<option value="">Otomatis (Tersier)</option>`;
             const tierOpts = tiers.map(t => {
-                const batasTxt = t.batas_porsi !== null ? ` (maks ${t.batas_porsi}%)` : '';
-                return `<option value="${t.id}">${esc(t.nama_tingkat)}${esc(batasTxt)}</option>`;
+                const penTxt = ` (-${t.skor_penalti ?? 5} poin/hari)`;
+                return `<option value="${t.id}">${esc(t.nama_tingkat)}${esc(penTxt)}</option>`;
             }).join('');
             sel.innerHTML = autoOpt + tierOpts;
 
@@ -2469,7 +2673,7 @@ if (!isset($_SESSION['chat_csrf_token'])) {
             openModal('modal-add-budget');
         }
 
-        // --- KELOLA TINGKAT ANGGARAN ---
+        // --- KELOLA TINGKAT ANGGARAN (3 TINGKAT TETAP + PENALTI KUSTOM) ---
         function openManageTiersModal() {
             resetTierForm();
             renderTiersTable();
@@ -2479,16 +2683,12 @@ if (!isset($_SESSION['chat_csrf_token'])) {
         function resetTierForm() {
             editingTierId = null;
             document.getElementById('tier-edit-id').value = '';
+            const form = document.getElementById('form-tier');
+            if (form) form.classList.add('hidden');
             const nameInput = document.getElementById('tier-name');
-            const urutanInput = document.getElementById('tier-urutan');
-            const batasInput = document.getElementById('tier-batas');
-            nameInput.value = '';
-            nameInput.disabled = false;
-            urutanInput.value = String(Math.min(20, tiers.length + 1));
-            urutanInput.disabled = false;
-            batasInput.value = '';
-            document.getElementById('tier-submit-btn').innerText = 'Tambah Tingkat';
-            document.getElementById('tier-cancel-btn').classList.add('hidden');
+            const penaltiInput = document.getElementById('tier-penalti');
+            if (nameInput) nameInput.value = '';
+            if (penaltiInput) penaltiInput.value = '';
         }
 
         function editTier(id) {
@@ -2496,17 +2696,15 @@ if (!isset($_SESSION['chat_csrf_token'])) {
             if (!t) return;
             editingTierId = id;
             document.getElementById('tier-edit-id').value = String(id);
+            const form = document.getElementById('form-tier');
+            if (form) form.classList.remove('hidden');
             const nameInput = document.getElementById('tier-name');
-            const urutanInput = document.getElementById('tier-urutan');
-            const batasInput = document.getElementById('tier-batas');
-            nameInput.value = t.nama_tingkat;
-            urutanInput.value = String(t.urutan);
-            batasInput.value = t.batas_porsi !== null ? String(t.batas_porsi) : '';
-            const isDef = t.is_default === 1;
-            nameInput.disabled = isDef;
-            urutanInput.disabled = isDef;
-            document.getElementById('tier-submit-btn').innerText = 'Simpan Perubahan';
-            document.getElementById('tier-cancel-btn').classList.remove('hidden');
+            const penaltiInput = document.getElementById('tier-penalti');
+            if (nameInput) nameInput.value = t.nama_tingkat;
+            if (penaltiInput) {
+                penaltiInput.value = String(t.skor_penalti ?? 5);
+                penaltiInput.focus();
+            }
         }
 
         function renderTiersTable() {
@@ -2517,20 +2715,18 @@ if (!isset($_SESSION['chat_csrf_token'])) {
                 return;
             }
             tbody.innerHTML = tiers.map(t => {
-                const isDef = t.is_default === 1;
-                const batasText = t.batas_porsi !== null ? `${t.batas_porsi}%` : 'Tanpa batas';
+                const pen = Number(t.skor_penalti ?? 5);
                 return `
                     <tr class="hover:bg-slate-50">
                         <td class="px-4 py-3 font-black text-slate-600">${t.urutan}</td>
                         <td class="px-4 py-3 font-bold text-slate-800">
                             ${esc(t.nama_tingkat)}
-                            ${isDef ? `<span class="ml-1.5 text-[10px] bg-indigo-50 text-indigo-700 px-2 py-0.5 rounded-full font-bold">Bawaan</span>` : ''}
+                            <span class="ml-1.5 text-[10px] bg-indigo-50 text-indigo-700 px-2 py-0.5 rounded-full font-bold">Tetap</span>
                         </td>
-                        <td class="px-4 py-3 font-semibold text-slate-600">${esc(batasText)}</td>
+                        <td class="px-4 py-3 font-bold text-rose-600">-${esc(String(pen))} poin / hari</td>
                         <td class="px-4 py-3 text-center font-bold text-slate-500">${t.usage_count || 0}</td>
-                        <td class="px-4 py-3 text-right space-x-1 whitespace-nowrap">
-                            <button type="button" data-tier-action="edit" data-tier-id="${t.id}" class="min-h-[44px] text-indigo-600 hover:text-indigo-800 font-bold text-xs px-3 py-2">Ubah</button>
-                            <button type="button" data-tier-action="delete" data-tier-id="${t.id}" ${isDef ? 'disabled title="Tingkat bawaan tidak bisa dihapus"' : ''} class="min-h-[44px] text-rose-600 hover:text-rose-800 font-bold text-xs px-3 py-2 disabled:opacity-30 disabled:cursor-not-allowed">Hapus</button>
+                        <td class="px-4 py-3 text-right whitespace-nowrap">
+                            <button type="button" data-tier-action="edit" data-tier-id="${t.id}" class="min-h-[44px] text-indigo-600 hover:text-indigo-800 font-bold text-xs px-3 py-2">Ubah Penalti</button>
                         </td>
                     </tr>
                 `;
@@ -2539,22 +2735,19 @@ if (!isset($_SESSION['chat_csrf_token'])) {
 
         document.getElementById('form-tier').onsubmit = async (e) => {
             e.preventDefault();
-            const nama = document.getElementById('tier-name').value.trim();
-            const urutan = parseInt(document.getElementById('tier-urutan').value, 10);
-            const batasRaw = document.getElementById('tier-batas').value.trim();
-            const batas_porsi = batasRaw === '' ? null : parseFloat(batasRaw);
-
-            const isEdit = editingTierId !== null;
-            const url = isEdit ? 'api/tingkat_anggaran.php?action=update' : 'api/tingkat_anggaran.php?action=create';
-            const payload = isEdit
-                ? { id: editingTierId, nama_tingkat: nama, urutan, batas_porsi }
-                : { nama_tingkat: nama, urutan, batas_porsi };
+            if (editingTierId === null) return;
+            const rawPenalti = document.getElementById('tier-penalti').value.trim();
+            const skor_penalti = parseFloat(rawPenalti);
+            if (!Number.isFinite(skor_penalti) || skor_penalti < 0 || skor_penalti > 100) {
+                showToast('Skor penalti harus antara 0 sampai 100 poin per hari.', 'error');
+                return;
+            }
 
             try {
-                const res = await fetch(url, {
+                const res = await fetch('api/tingkat_anggaran.php?action=update', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(payload)
+                    body: JSON.stringify({ id: editingTierId, skor_penalti })
                 });
                 const data = await res.json();
                 if (data.status === 'success') {
@@ -2566,30 +2759,9 @@ if (!isset($_SESSION['chat_csrf_token'])) {
                     showToast(data.message, 'error');
                 }
             } catch (err) {
-                showToast('Gagal menyimpan tingkat anggaran.', 'error');
+                showToast('Gagal menyimpan penalti tingkat anggaran.', 'error');
             }
         };
-
-        async function deleteTier(id) {
-            if (!confirm('Hapus tingkat anggaran ini?')) return;
-            try {
-                const res = await fetch('api/tingkat_anggaran.php?action=delete', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ id })
-                });
-                const data = await res.json();
-                if (data.status === 'success') {
-                    showToast(data.message, 'info');
-                    await saveAndRefresh();
-                    renderTiersTable();
-                } else {
-                    showToast(data.message, 'error');
-                }
-            } catch (err) {
-                showToast('Gagal menghapus tingkat anggaran.', 'error');
-            }
-        }
 
         // --- ACCORDION BUKU TABUNGAN ---
         function toggleBudgetsDropdown(accId) {
@@ -2650,47 +2822,123 @@ if (!isset($_SESSION['chat_csrf_token'])) {
             safeSetText('sort-user-balance', userSortKey === 'balance' ? userArrow : '');
         }
 
-        // --- FITUR UPLOAD STRUK ---
+        // --- FITUR UPLOAD STRUK (Dengan Kompresi Canvas & Cleanup) ---
+        function formatFileKb(bytes) {
+            return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+        }
+
+        function compressReceiptImage(file) {
+            return new Promise((resolve, reject) => {
+                if (file.type === 'image/svg+xml' || file.size <= 150 * 1024) {
+                    const reader = new FileReader();
+                    reader.onload = (evt) => resolve({ dataUrl: evt.target.result, approxBytes: file.size, compressed: false });
+                    reader.onerror = () => reject(new Error('Gagal membaca file gambar.'));
+                    reader.readAsDataURL(file);
+                    return;
+                }
+                const objUrl = URL.createObjectURL(file);
+                const img = new Image();
+                img.onload = () => {
+                    try {
+                        const maxDim = 1280;
+                        let w = img.naturalWidth || img.width;
+                        let h = img.naturalHeight || img.height;
+                        if (w > maxDim || h > maxDim) {
+                            const scale = Math.min(maxDim / w, maxDim / h);
+                            w = Math.max(1, Math.round(w * scale));
+                            h = Math.max(1, Math.round(h * scale));
+                        }
+                        const canvas = document.createElement('canvas');
+                        canvas.width = w;
+                        canvas.height = h;
+                        const ctx = canvas.getContext('2d');
+                        ctx.drawImage(img, 0, 0, w, h);
+                        let out = canvas.toDataURL('image/webp', 0.78);
+                        if (!out.startsWith('data:image/webp')) {
+                            out = canvas.toDataURL('image/jpeg', 0.78);
+                        }
+                        const commaIdx = out.indexOf(',');
+                        const approxBytes = commaIdx > -1 ? Math.floor((out.length - commaIdx - 1) * 0.75) : file.size;
+                        resolve({ dataUrl: out, approxBytes, compressed: true });
+                    } catch (err) {
+                        reject(err);
+                    } finally {
+                        URL.revokeObjectURL(objUrl);
+                    }
+                };
+                img.onerror = () => {
+                    URL.revokeObjectURL(objUrl);
+                    reject(new Error('File bukan gambar yang valid.'));
+                };
+                img.src = objUrl;
+            });
+        }
+
         function setupReceiptUploadListener() {
             selectedReceiptBase64 = '';
+            receiptRemoved = false;
             const receiptInput = document.getElementById('trx-receipt');
             if (receiptInput) {
-                receiptInput.addEventListener('change', function(e) {
+                receiptInput.addEventListener('change', async function(e) {
                     const file = e.target.files[0];
-                    if (file) {
-                        if (file.size > 2 * 1024 * 1024) {
-                            showToast('Ukuran file struk maksimal adalah 2MB.', 'error');
+                    if (!file) return;
+                    if (file.size > 10 * 1024 * 1024) {
+                        showToast('Ukuran file asli maksimal adalah 10MB.', 'error');
+                        this.value = '';
+                        return;
+                    }
+                    try {
+                        const result = await compressReceiptImage(file);
+                        if (result.approxBytes > 2 * 1024 * 1024) {
+                            showToast('Hasil kompresi gambar masih melebihi 2MB. Gunakan foto lain.', 'error');
                             this.value = '';
                             return;
                         }
-                        const reader = new FileReader();
-                        reader.onload = function(evt) {
-                            selectedReceiptBase64 = evt.target.result;
-                            const previewContainer = document.getElementById('trx-receipt-preview-container');
-                            const previewImg = document.getElementById('trx-receipt-preview-img');
-                            if (previewContainer && previewImg) {
-                                previewImg.src = selectedReceiptBase64;
-                                previewContainer.classList.remove('hidden');
-                            }
-                        };
-                        reader.readAsDataURL(file);
+                        selectedReceiptBase64 = result.dataUrl;
+                        receiptRemoved = false;
+                        const previewContainer = document.getElementById('trx-receipt-preview-container');
+                        const previewImg = document.getElementById('trx-receipt-preview-img');
+                        const sizeInfo = document.getElementById('trx-receipt-size-info');
+                        if (previewContainer && previewImg) {
+                            previewImg.src = selectedReceiptBase64;
+                            previewContainer.classList.remove('hidden');
+                        }
+                        if (sizeInfo) {
+                            sizeInfo.innerText = result.compressed
+                                ? `Dikompresi otomatis: ${formatFileKb(file.size)} -> ${formatFileKb(result.approxBytes)}`
+                                : `Ukuran file: ${formatFileKb(file.size)}`;
+                            sizeInfo.classList.remove('hidden');
+                        }
+                    } catch (err) {
+                        showToast(err.message || 'Gagal memproses foto struk.', 'error');
+                        this.value = '';
                     }
                 });
             }
         }
 
-        function removeSelectedReceipt() {
+        function removeSelectedReceipt(markRemoved = true) {
             const receiptInput = document.getElementById('trx-receipt');
             if (receiptInput) receiptInput.value = '';
             selectedReceiptBase64 = '';
+            if (markRemoved && editingTrxId !== null) {
+                receiptRemoved = true;
+            } else if (!markRemoved) {
+                receiptRemoved = false;
+            }
             const previewContainer = document.getElementById('trx-receipt-preview-container');
             const previewImg = document.getElementById('trx-receipt-preview-img');
+            const sizeInfo = document.getElementById('trx-receipt-size-info');
             if (previewContainer) previewContainer.classList.add('hidden');
             if (previewImg) previewImg.src = '';
+            if (sizeInfo) {
+                sizeInfo.innerText = '';
+                sizeInfo.classList.add('hidden');
+            }
         }
 
         function resetTransactionFormUpload() {
-            removeSelectedReceipt();
+            removeSelectedReceipt(false);
         }
 
         async function viewReceipt(trxId) {
@@ -2700,7 +2948,9 @@ if (!isset($_SESSION['chat_csrf_token'])) {
             if (!viewerImg) return;
 
             if (trx && trx.receipt) {
-                viewerImg.src = trx.receipt;
+                viewerImg.src = String(trx.receipt).startsWith('data:')
+                    ? trx.receipt
+                    : `api/transaksi.php?action=receipt&id=${idNum}&stream=1`;
                 openModal('modal-view-receipt');
                 return;
             }
@@ -3024,6 +3274,8 @@ if (!isset($_SESSION['chat_csrf_token'])) {
                     const data = await res.json();
                     if (data.status === 'success') {
                         showToast(data.message, 'info');
+                        transactions = transactions.filter(t => t.id !== id);
+                        renderUserDashboard();
                         await saveAndRefresh();
                         if (activeCalendarDay && !document.getElementById('modal-calendar-day')?.classList.contains('hidden')) {
                             openCalendarDayModal(activeCalendarDay);
@@ -3067,7 +3319,7 @@ if (!isset($_SESSION['chat_csrf_token'])) {
             amountInput.value = Number(trx.amount).toLocaleString('id-ID');
 
             document.getElementById('trx-category').value = trx.category || categories.find(c => c.id === trx.categoryId)?.name || '';
-            document.getElementById('trx-importance').value = trx.importance;
+            setTrxImportance(trx.importance || 'Kebutuhan');
             document.getElementById('trx-account').value = trx.accountId;
 
             applyTrxDateBounds();
@@ -3076,6 +3328,9 @@ if (!isset($_SESSION['chat_csrf_token'])) {
             document.getElementById('trx-budget').value = trx.budgetId ?? 'free';
 
             let receiptSrc = trx.receipt || '';
+            if (receiptSrc && !String(receiptSrc).startsWith('data:')) {
+                receiptSrc = `api/transaksi.php?action=receipt&id=${id}&stream=1`;
+            }
             if (!receiptSrc && trx.adaStruk) {
                 try {
                     const rRes = await fetch(`api/transaksi.php?action=receipt&id=${id}`);
@@ -3088,16 +3343,22 @@ if (!isset($_SESSION['chat_csrf_token'])) {
 
             const previewContainer = document.getElementById('trx-receipt-preview-container');
             const previewImg = document.getElementById('trx-receipt-preview-img');
+            const sizeInfo = document.getElementById('trx-receipt-size-info');
             document.getElementById('trx-receipt').value = '';
+            selectedReceiptBase64 = '';
+            receiptRemoved = false;
+            if (sizeInfo) {
+                sizeInfo.innerText = '';
+                sizeInfo.classList.add('hidden');
+            }
             if (receiptSrc) {
-                selectedReceiptBase64 = receiptSrc;
                 if (previewContainer && previewImg) {
                     previewImg.src = receiptSrc;
                     previewContainer.classList.remove('hidden');
                 }
             } else {
-                selectedReceiptBase64 = '';
                 if (previewContainer) previewContainer.classList.add('hidden');
+                if (previewImg) previewImg.src = '';
             }
 
             const details = document.getElementById('trx-extra-details');
@@ -3133,14 +3394,20 @@ if (!isset($_SESSION['chat_csrf_token'])) {
                 tanggal_transaksi: trxDate,
                 keterangan: note,
                 nominal: amount,
-                prioritas: importance,
-                bukti_pengeluaran: selectedReceiptBase64
+                prioritas: importance
             };
 
             let url = 'api/transaksi.php?action=create';
             if (editingTrxId !== null) {
                 url = 'api/transaksi.php?action=update';
                 payload.id = editingTrxId;
+                if (receiptRemoved) {
+                    payload.hapus_bukti = true;
+                } else if (selectedReceiptBase64) {
+                    payload.bukti_pengeluaran = selectedReceiptBase64;
+                }
+            } else {
+                payload.bukti_pengeluaran = selectedReceiptBase64;
             }
 
             try {
@@ -3165,10 +3432,12 @@ if (!isset($_SESSION['chat_csrf_token'])) {
                     }
 
                     selectedReceiptBase64 = '';
+                    receiptRemoved = false;
                     editingTrxId = null;
                     calendarMonth = trxDate.slice(0, 7);
                     closeModal('modal-transaction');
                     e.target.reset();
+                    setTrxImportance('Kebutuhan');
                     await saveAndRefresh();
                 } else {
                     showToast(data.message, 'error');
@@ -3189,10 +3458,119 @@ if (!isset($_SESSION['chat_csrf_token'])) {
             if (el) el.innerHTML = val;
         }
 
+        // --- COLLAPSIBLE DASHBOARD SECTIONS & MONTHLY CHART ---
+        function setDashCollapseVisual(key, expanded) {
+            const bodyId = key === 'insights' ? 'u-dash-insights-body' : 'u-composition-card';
+            const lblId = key === 'insights' ? 'lbl-toggle-dash-insights' : 'lbl-toggle-dash-comp';
+            const icoId = key === 'insights' ? 'ico-toggle-dash-insights' : 'ico-toggle-dash-comp';
+            const body = document.getElementById(bodyId);
+            const lbl = document.getElementById(lblId);
+            const ico = document.getElementById(icoId);
+            if (body) body.classList.toggle('hidden', !expanded);
+            if (lbl) lbl.innerText = expanded ? 'Sembunyikan' : 'Tampilkan';
+            if (ico) ico.style.transform = expanded ? 'rotate(180deg)' : 'rotate(0deg)';
+        }
+
+        function toggleDashSection(key) {
+            const storageKey = key === 'insights' ? 'ssju_dash_show_insights' : 'ssju_dash_show_comp';
+            const bodyId = key === 'insights' ? 'u-dash-insights-body' : 'u-composition-card';
+            const body = document.getElementById(bodyId);
+            const nextExpanded = body ? body.classList.contains('hidden') : false;
+            try {
+                localStorage.setItem(storageKey, nextExpanded ? '1' : '0');
+            } catch (e) {}
+            setDashCollapseVisual(key, nextExpanded);
+        }
+
+        function initDashCollapsibles() {
+            try {
+                setDashCollapseVisual('insights', localStorage.getItem('ssju_dash_show_insights') === '1');
+                setDashCollapseVisual('comp', localStorage.getItem('ssju_dash_show_comp') === '1');
+            } catch (e) {
+                setDashCollapseVisual('insights', false);
+                setDashCollapseVisual('comp', false);
+            }
+        }
+
+        function renderUserMonthlyChart() {
+            const chartEl = document.getElementById('user-monthly-chart');
+            if (!chartEl) return;
+
+            const trendObj = userOverviewData && userOverviewData.monthly_daily_trend ? userOverviewData.monthly_daily_trend : null;
+            const days = (trendObj && Array.isArray(trendObj.items)) ? trendObj.items : [];
+            const metaEl = document.getElementById('user-monthly-chart-meta');
+            const totalEl = document.getElementById('user-monthly-total');
+
+            if (days.length === 0) {
+                chartEl.innerHTML = `<p class="text-xs text-slate-400 italic py-6">Belum ada data grafik bulanan.</p>`;
+                if (totalEl) totalEl.innerText = formatIDR(0);
+                return;
+            }
+
+            const totalMonth = days.reduce((s, d) => s + Number(d.amount || 0), 0);
+            if (totalEl) totalEl.innerText = formatIDR(totalMonth);
+            if (metaEl && trendObj && trendObj.periode) {
+                metaEl.innerText = `Tren pengeluaran harian sepanjang ${getMonthNameID(trendObj.periode)}.`;
+            }
+
+            const maxVal = Math.max(...days.map(d => Number(d.amount || 0)), 50000);
+            const isCompact = (chartEl.clientWidth > 0 && chartEl.clientWidth < 460) || (typeof window !== 'undefined' && window.innerWidth < 520);
+            const svgW = isCompact ? 460 : 760;
+            const svgH = 195;
+            const padL = isCompact ? 78 : 76;
+            const padR = 16;
+            const padT = 20;
+            const padB = 30;
+            const chartW = svgW - padL - padR;
+            const chartH = svgH - padT - padB;
+            const axisFont = isCompact ? 11 : 10.5;
+            const n = days.length;
+            const slotW = chartW / Math.max(1, n);
+            const barW = Math.max(4, Math.min(18, slotW * 0.65));
+
+            let barsHtml = '';
+            let xLabelsHtml = '';
+            days.forEach((d, idx) => {
+                const amt = Number(d.amount || 0);
+                const xCenter = padL + slotW * idx + slotW / 2;
+                const barH = amt > 0 ? Math.max(3, (amt / maxVal) * chartH) : 2;
+                const x = xCenter - barW / 2;
+                const y = padT + chartH - barH;
+                const fill = amt > 0 ? '#4f46e5' : '#e2e8f0';
+                const dayNum = Number(d.day || idx + 1);
+
+                barsHtml += `
+                    <g class="group/bar cursor-pointer">
+                        <rect x="${x}" y="${y}" width="${barW}" height="${barH}" rx="3" fill="${fill}" class="transition-opacity group-hover/bar:opacity-80" />
+                        <title>${esc(d.date || '')}: ${esc(formatIDR(amt))}</title>
+                    </g>
+                `;
+
+                if (dayNum === 1 || dayNum % 5 === 0 || dayNum === n) {
+                    xLabelsHtml += `<text x="${xCenter}" y="${svgH - 8}" fill="#64748b" font-size="${axisFont}" font-weight="bold" text-anchor="middle">${dayNum}</text>`;
+                }
+            });
+
+            chartEl.innerHTML = `
+                <svg viewBox="0 0 ${svgW} ${svgH}" class="w-full h-auto font-sans">
+                    <line x1="${padL}" y1="${padT}" x2="${svgW - padR}" y2="${padT}" stroke="#f1f5f9" stroke-width="1" />
+                    <line x1="${padL}" y1="${padT + chartH / 2}" x2="${svgW - padR}" y2="${padT + chartH / 2}" stroke="#f1f5f9" stroke-width="1" stroke-dasharray="4" />
+                    <line x1="${padL}" y1="${padT + chartH}" x2="${svgW - padR}" y2="${padT + chartH}" stroke="#e2e8f0" stroke-width="1" />
+                    <text x="${padL - 8}" y="${padT + 4}" fill="#64748b" font-size="${axisFont}" font-weight="bold" text-anchor="end">${esc(formatIDR(maxVal))}</text>
+                    <text x="${padL - 8}" y="${padT + chartH / 2 + 4}" fill="#64748b" font-size="${axisFont}" font-weight="bold" text-anchor="end">${esc(formatIDR(maxVal / 2))}</text>
+                    <text x="${padL - 8}" y="${padT + chartH + 4}" fill="#64748b" font-size="${axisFont}" font-weight="bold" text-anchor="end">Rp 0</text>
+                    ${barsHtml}
+                    ${xLabelsHtml}
+                </svg>
+            `;
+        }
+
         // --- REFRESH DISPLAY ---
         function updateAllUI() {
             renderUserDashboard();
+            renderUserMonthlyChart();
             renderUserAccounts();
+            renderUserIncomes();
             renderExpenseCalendar();
             renderUserNotifications();
             renderUserLedger();
@@ -3278,11 +3656,8 @@ if (!isset($_SESSION['chat_csrf_token'])) {
                 }
                 if (hNotes) {
                     const notes = [];
-                    if (healthData.dihaluskan) {
-                        notes.push(`Pelicinan awal bulan aktif (skor dasar ${healthData.skor_dasar ?? '—'}).`);
-                    }
                     if (healthData.guardrail) {
-                        notes.push('Guardrail aktif: skor dibatasi karena total saldo tabungan habis/minus.');
+                        notes.push('Guardrail aktif: skor dibatasi maksimal 39 karena total saldo tabungan habis/minus.');
                     }
                     if (notes.length > 0) {
                         hNotes.classList.remove('hidden');
@@ -3293,10 +3668,33 @@ if (!isset($_SESSION['chat_csrf_token'])) {
                     }
                 }
                 if (hInd && healthData.indicators) {
+                    const s1Det = healthData.saldo_sisa_detail || null;
+                    const angDet = Array.isArray(healthData.anggaran_detail) ? healthData.anggaran_detail : [];
+                    const pinjamAng = angDet.filter(a => Number(a.hari_pinjam || 0) > 0);
+                    const totalPinjamAng = pinjamAng.reduce((s, a) => s + Number(a.hari_pinjam || 0), 0);
+
+                    let saldoSub = '';
+                    if (s1Det && healthData.score !== null) {
+                        const jatahTxt = formatIDR(s1Det.jatah_harian || 0);
+                        saldoSub = s1Det.hari_pinjam > 0
+                            ? `Jatah bebas ${jatahTxt}/hari · Pinjam ${s1Det.hari_pinjam} hari (pulih jika menahan belanja bebas ${s1Det.hari_pinjam} hari)`
+                            : `Jatah bebas ${jatahTxt}/hari · Terpakai ${s1Det.hari_terpakai || 0} hari jatah`;
+                    }
+                    let angSub = '';
+                    if (angDet.length > 0) {
+                        angSub = pinjamAng.length > 0
+                            ? `${pinjamAng.length} pos meminjam total ${totalPinjamAng} hari masa depan (-5 poin/hari)`
+                            : `Semua ${angDet.length} pos anggaran sesuai jatah harian`;
+                    }
+                    let kompSub = '';
+                    if (Array.isArray(tiers) && tiers.length > 0) {
+                        kompSub = 'Penalti aktif: ' + tiers.map(t => `${t.nama_tingkat} -${t.skor_penalti ?? 5}`).join(', ') + ' poin/hari';
+                    }
+
                     const defs = [
-                        { key: 'saldo', label: 'Ketahanan Saldo (35%)' },
-                        { key: 'anggaran', label: 'Kepatuhan Anggaran (40%)' },
-                        { key: 'komposisi', label: 'Komposisi 30 Hari (25%)' },
+                        { key: 'saldo', label: 'Ketahanan Saldo & Dana Sisa (35%)', sub: saldoSub },
+                        { key: 'anggaran', label: 'Kepatuhan Jatah Harian Anggaran (40%)', sub: angSub },
+                        { key: 'komposisi', label: 'Komposisi Prioritas Pengeluaran (25%)', sub: kompSub },
                     ];
                     hInd.innerHTML = defs.map(d => {
                         const ind = healthData.indicators[d.key] || { score: null, available: false };
@@ -3325,6 +3723,7 @@ if (!isset($_SESSION['chat_csrf_token'])) {
                                 <div class="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
                                     <div class="${barColor} h-full transition-all duration-500" style="width: ${Math.min(100, Math.max(0, val))}%"></div>
                                 </div>
+                                ${d.sub ? `<p class="text-[11px] text-slate-400 font-medium">${esc(d.sub)}</p>` : ''}
                             </div>
                         `;
                     }).join('');
@@ -3385,13 +3784,13 @@ if (!isset($_SESSION['chat_csrf_token'])) {
                     `;
                     const legendHtml = komp.map((k, idx) => {
                         const tierLabel = k.nama || k.tingkat || '';
-                        const isOver = k.batas_porsi !== null && Number(k.porsi) > Number(k.batas_porsi);
+                        const pen = k.skor_penalti ?? 5;
                         return `
                             <div class="flex items-center justify-between text-xs py-1">
                                 <span class="flex items-center gap-2 font-bold text-slate-700">
                                     <span class="w-2.5 h-2.5 rounded-full ${palette[idx % palette.length]}"></span>
                                     ${esc(tierLabel)}
-                                    ${isOver ? `<span class="bg-rose-50 text-rose-600 border border-rose-200 text-[10px] font-black px-2 py-0.5 rounded-full">Melebihi batas ${k.batas_porsi}%</span>` : (k.batas_porsi !== null ? `<span class="text-[11px] text-slate-400 font-semibold">(maks ${k.batas_porsi}%)</span>` : '')}
+                                    <span class="text-[11px] text-rose-500 font-semibold">(-${esc(String(pen))}/hari)</span>
                                 </span>
                                 <span class="font-black text-slate-800">${k.porsi}% <span class="text-slate-400 font-semibold">(${formatIDR(k.spent)})</span></span>
                             </div>
@@ -3462,17 +3861,6 @@ if (!isset($_SESSION['chat_csrf_token'])) {
                                         <button type="button" data-action="edit-budget" data-acc-id="${acc.id}" data-budget-id="${b.id}" class="min-h-[44px] min-w-[44px] text-slate-500 hover:text-indigo-600 text-xs font-black transition-colors px-2 flex items-center justify-center">Edit</button>
                                         <button type="button" data-action="delete-budget" data-acc-id="${acc.id}" data-budget-id="${b.id}" class="min-h-[44px] min-w-[44px] text-slate-500 hover:text-rose-600 text-xs font-black transition-colors px-2 flex items-center justify-center">Hapus</button>
                                     </div>
-                                    <div class="w-full bg-slate-200 h-1.5 rounded-full overflow-hidden">
-                                        <div class="h-full ${progressBgClass}" style="width: ${usagePerc}%"></div>
-                                    </div>
-                                    <div class="flex justify-between text-[9px] font-bold ${textBadgeClass}">
-                                        <span>Pakai: ${formatIDR(spent)}</span>
-                                        <span>Limit: ${formatIDR(b.limit)}</span>
-                                    </div>
-                                    <div class="flex justify-between items-center text-[8px] text-slate-400">
-                                        <span>Dibuat: ${formatDate(b.createdAt)}</span>
-                                    </div>
-                                    ${isLowBudget ? `<div class="text-[8px] text-rose-600 font-extrabold uppercase tracking-wide">Sisa saku tipis (&lt;10%)!</div>` : ''}
                                 </div>
                                 <div class="w-full bg-slate-200 h-1.5 rounded-full overflow-hidden">
                                     <div class="h-full ${progressBgClass}" style="width: ${usagePerc}%"></div>
@@ -3491,7 +3879,7 @@ if (!isset($_SESSION['chat_csrf_token'])) {
                 }
 
                 return `
-                    <div class="glass-card p-6 rounded-3xl border-b-4 border-indigo-500 shadow-sm space-y-4">
+                    <div class="${isOpen ? 'bg-white rounded-t-3xl rounded-b-none border border-b-0 border-indigo-300 shadow-lg z-30' : 'glass-card rounded-3xl border-b-4 border-indigo-500 shadow-sm z-10'} p-6 relative">
                         <div class="flex justify-between items-start gap-2">
                             <div class="min-w-0">
                                 <h5 class="font-bold text-slate-400 text-[11px] uppercase tracking-wider mb-1 truncate">${esc(acc.name)}</h5>
@@ -3509,18 +3897,20 @@ if (!isset($_SESSION['chat_csrf_token'])) {
                                     <i data-lucide="plus" class="w-4 h-4"></i>
                                 </button>
                                 <button type="button" data-action="toggle-budgets" data-acc-id="${acc.id}" class="bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold px-3 py-2 rounded-xl transition-all flex items-center gap-1 min-h-[44px]">
-                                    <span>Anggaran</span>
+                                    <span>Anggaran (${acc.budgets ? acc.budgets.length : 0})</span>
                                     <i data-lucide="${isOpen ? 'chevron-up' : 'chevron-down'}" class="w-3.5 h-3.5"></i>
                                 </button>
                             </div>
                         </div>
 
-                        <div id="budgets-dropdown-${acc.id}" class="${isOpen ? '' : 'hidden'} pt-3 border-t border-slate-100 space-y-3">
-                            <h6 class="text-[10px] font-black text-slate-400 uppercase tracking-widest flex justify-between">
-                                <span>Alokasi Anggaran Bulan Ini</span>
-                                <span class="text-indigo-600 lowercase font-normal italic">rollover otomatis</span>
-                            </h6>
-                            <div class="space-y-2 max-h-60 overflow-y-auto">
+                        <div id="budgets-dropdown-${acc.id}" class="${isOpen ? 'block' : 'hidden'} absolute -left-[1px] -right-[1px] top-full mt-0 bg-white rounded-b-3xl border border-t-0 border-indigo-300 border-b-4 border-b-indigo-500 shadow-[0_18px_30px_-8px_rgba(15,23,42,0.18)] px-6 pb-6 pt-3 space-y-3 z-40">
+                            <div class="pt-2 border-t border-slate-100">
+                                <h6 class="text-[10px] font-black text-slate-400 uppercase tracking-widest flex justify-between">
+                                    <span>Alokasi Anggaran Bulan Ini</span>
+                                    <span class="text-indigo-600 lowercase font-normal italic">rollover otomatis</span>
+                                </h6>
+                            </div>
+                            <div class="space-y-2 max-h-72 overflow-y-auto pr-1">
                                 ${budgetsListHtml}
                             </div>
                         </div>
@@ -3528,6 +3918,140 @@ if (!isset($_SESSION['chat_csrf_token'])) {
                 `;
             }).join('');
             lucide.createIcons();
+        }
+
+        // --- PEMASUKAN BATCH & RIWAYAT ---
+        function handleIncomeModeChange() {
+            const modeEl = document.getElementById('inc-mode');
+            const wrapEl = document.getElementById('inc-schedule-wrap');
+            if (!modeEl || !wrapEl) return;
+            wrapEl.classList.toggle('hidden', modeEl.value !== 'otomatis');
+        }
+
+        function openIncomeBatchModal() {
+            if (!accounts || accounts.length === 0) {
+                showToast('Buat minimal 1 buku tabungan terlebih dahulu.', 'error');
+                return;
+            }
+            const dateEl = document.getElementById('inc-date');
+            const todayStr = toLocalDateStr(new Date());
+            if (dateEl) {
+                dateEl.value = todayStr;
+                dateEl.max = todayStr;
+                dateEl.removeAttribute('min');
+            }
+            const noteEl = document.getElementById('inc-note');
+            if (noteEl) noteEl.value = '';
+            const modeEl = document.getElementById('inc-mode');
+            if (modeEl) modeEl.value = 'manual';
+            const schedEl = document.getElementById('inc-schedule');
+            if (schedEl) schedEl.value = 'sekali';
+            handleIncomeModeChange();
+
+            const tbody = document.getElementById('inc-books-tbody');
+            if (tbody) {
+                tbody.innerHTML = accounts.map(acc => `
+                    <tr>
+                        <td class="px-4 py-3">
+                            <p class="font-bold text-slate-800">${esc(acc.name)}</p>
+                            <span class="text-[11px] text-slate-400 font-semibold">Saldo saat ini: ${formatIDR(acc.current)}</span>
+                        </td>
+                        <td class="px-4 py-3 text-right">
+                            <input type="text" inputmode="numeric" data-inc-book-id="${acc.id}" placeholder="0" class="inc-amount-input w-full sm:w-44 text-right bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-black outline-none focus:border-emerald-500">
+                        </td>
+                    </tr>
+                `).join('');
+                tbody.querySelectorAll('.inc-amount-input').forEach(inp => {
+                    inp.addEventListener('input', () => {
+                        const digits = inp.value.replace(/\D/g, '');
+                        inp.value = digits ? Number(digits).toLocaleString('id-ID') : '';
+                    });
+                });
+            }
+
+            openModal('modal-income-batch');
+            lucide.createIcons();
+        }
+
+        function setupIncomeBatchForm() {
+            const form = document.getElementById('form-income-batch');
+            if (!form) return;
+            form.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const btn = document.getElementById('inc-submit-btn');
+                const mode = document.getElementById('inc-mode')?.value || 'manual';
+                const jadwal = document.getElementById('inc-schedule')?.value || 'sekali';
+                const tanggal = document.getElementById('inc-date')?.value || toLocalDateStr(new Date());
+                const keterangan = document.getElementById('inc-note')?.value.trim() || '';
+
+                const entries = [];
+                document.querySelectorAll('#inc-books-tbody .inc-amount-input').forEach(inp => {
+                    const bookId = parseInt(inp.dataset.incBookId || '0', 10);
+                    const rawDigits = inp.value.replace(/\D/g, '');
+                    const nom = rawDigits ? parseFloat(rawDigits) : 0;
+                    if (bookId > 0 && nom > 0) {
+                        entries.push({ buku_tabungan_id: bookId, nominal: nom });
+                    }
+                });
+
+                if (entries.length === 0) {
+                    showToast('Isi minimal satu nominal pemasukan (> 0).', 'error');
+                    return;
+                }
+
+                if (btn) btn.disabled = true;
+                try {
+                    const res = await fetch('api/pemasukan.php?action=batch_add', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            entries,
+                            tanggal_pemasukan: tanggal,
+                            mode_input: mode,
+                            jadwal_otomatis: jadwal,
+                            keterangan
+                        })
+                    });
+                    const data = await res.json();
+                    if (data.status === 'success') {
+                        showToast(data.message || 'Pemasukan berhasil disimpan.', 'success');
+                        closeModal('modal-income-batch');
+                        await saveAndRefresh();
+                    } else {
+                        showToast(data.message || 'Gagal menyimpan pemasukan.', 'error');
+                    }
+                } catch (err) {
+                    showToast('Gagal terhubung ke server saat menyimpan pemasukan.', 'error');
+                } finally {
+                    if (btn) btn.disabled = false;
+                }
+            });
+        }
+
+        function renderUserIncomes() {
+            const tbody = document.getElementById('u-incomes-tbody');
+            if (!tbody) return;
+            if (!incomes || incomes.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="5" class="px-4 py-6 text-center text-slate-400 italic">Belum ada catatan pemasukan.</td></tr>`;
+                return;
+            }
+            tbody.innerHTML = incomes.slice(0, 30).map(inc => {
+                const modeLabel = inc.mode_input === 'otomatis'
+                    ? (inc.jadwal_otomatis === 'bulanan' ? 'Otomatis Bulanan' : 'Otomatis')
+                    : 'Manual';
+                const modeBadge = inc.mode_input === 'otomatis'
+                    ? 'bg-indigo-50 text-indigo-700 border border-indigo-100'
+                    : 'bg-slate-100 text-slate-600';
+                return `
+                    <tr class="hover:bg-slate-50/70">
+                        <td class="px-4 py-3 font-bold text-slate-600 whitespace-nowrap">${esc(inc.tanggal_pemasukan)}</td>
+                        <td class="px-4 py-3 font-bold text-slate-800">${esc(inc.nama_buku)}</td>
+                        <td class="px-4 py-3 text-slate-600">${esc(inc.keterangan || 'Pemasukan')}</td>
+                        <td class="px-4 py-3"><span class="px-2 py-0.5 rounded-full text-[10px] font-black ${modeBadge}">${esc(modeLabel)}</span></td>
+                        <td class="px-4 py-3 text-right font-black text-emerald-600">+${formatIDR(parseFloat(inc.nominal || 0))}</td>
+                    </tr>
+                `;
+            }).join('');
         }
 
         // --- HALAMAN NOTIFIKASI DALAM APLIKASI ---
@@ -3640,7 +4164,7 @@ if (!isset($_SESSION['chat_csrf_token'])) {
             if (nextBtn) nextBtn.disabled = targetYm >= currentYm;
 
             try {
-                const res = await fetch(`api/transaksi.php?action=calendar&month=${encodeURIComponent(targetYm)}`);
+                const res = await fetch(`api/transaksi.php?action=calendar&month=${encodeURIComponent(targetYm)}`, { cache: 'no-store' });
                 const json = await res.json();
                 if (json.status === 'success') {
                     calendarData = json.data;
@@ -3695,6 +4219,7 @@ if (!isset($_SESSION['chat_csrf_token'])) {
             }
 
             if (badgeEl) {
+                badgeEl.classList.remove('hidden');
                 if (calendarData.bulan_lampau && calendarData.skor_bulan) {
                     const sb = calendarData.skor_bulan;
                     if (sb.tersedia) {
@@ -3704,8 +4229,6 @@ if (!isset($_SESSION['chat_csrf_token'])) {
                                 ? 'bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100'
                                 : 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100');
                         badgeEl.innerHTML = `<button type="button" data-open-snapshot="1" class="min-h-[36px] px-3 py-1 rounded-full border text-xs font-black transition-colors ${cls}">Skor Bulan Ini: ${esc(sb.skor)} (${esc(sb.status)})</button>`;
-                    } else if (sb.alasan === 'sebelum_fitur') {
-                        badgeEl.innerHTML = `<span class="px-3 py-1 rounded-full bg-slate-100 text-slate-500 border border-slate-200 text-[11px] font-bold">Sebelum fitur skor bulanan</span>`;
                     } else {
                         badgeEl.innerHTML = `<span class="px-3 py-1 rounded-full bg-slate-100 text-slate-500 border border-slate-200 text-[11px] font-bold">Skor: Tanpa data</span>`;
                     }
@@ -3729,21 +4252,23 @@ if (!isset($_SESSION['chat_csrf_token'])) {
                 const info = hariMap[dateStr] || null;
                 const isFuture = dateStr > todayStr;
                 const isToday = dateStr === todayStr;
+                const isSunday = new Date(dateStr + 'T00:00:00').getDay() === 0;
                 const level = info ? Number(info.level || 0) : 0;
 
                 const levelCls = level >= 4 ? 'bg-rose-50 border-rose-200 hover:border-rose-400'
                     : (level === 3 ? 'bg-amber-50 border-amber-200 hover:border-amber-400'
                     : (level === 2 ? 'bg-indigo-100/80 border-indigo-200 hover:border-indigo-400'
                     : (level === 1 ? 'bg-indigo-50/60 border-indigo-100 hover:border-indigo-300'
-                    : 'bg-white border-slate-100 hover:border-indigo-200')));
+                    : (isSunday ? 'bg-rose-50/35 border-rose-100 hover:border-rose-300' : 'bg-white border-slate-100 hover:border-indigo-200'))));
 
                 const todayRing = isToday ? 'ring-2 ring-indigo-500 ring-offset-1' : '';
                 const disabledCls = isFuture ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer';
+                const dateNumCls = isSunday ? 'text-rose-600' : (isToday ? 'text-indigo-700' : 'text-slate-700');
 
                 cells.push(`
                     <button type="button" ${isFuture ? 'disabled' : `data-cal-date="${esc(dateStr)}"`} class="min-w-0 min-h-[58px] md:min-h-[76px] p-1.5 md:p-2 rounded-xl border text-left flex flex-col justify-between transition-all ${levelCls} ${todayRing} ${disabledCls}">
                         <div class="flex items-center justify-between gap-1 w-full">
-                            <span class="text-[11px] md:text-xs font-black ${isToday ? 'text-indigo-700' : 'text-slate-700'}">${d}</span>
+                            <span class="text-[11px] md:text-xs font-black ${dateNumCls}">${d}</span>
                             ${info ? `<span class="hidden sm:inline text-[10px] font-bold text-slate-400">${info.jumlah}x</span>` : ''}
                         </div>
                         ${info ? `<span class="text-[10px] md:text-[11px] font-black text-rose-600 truncate w-full">${esc(info.label_k)}</span>` : `<span class="text-[10px] text-slate-300 hidden md:inline">—</span>`}
@@ -3757,7 +4282,65 @@ if (!isset($_SESSION['chat_csrf_token'])) {
                 const terborosTxt = rg.hari_terboros
                     ? `${Number(rg.hari_terboros.tanggal.slice(8, 10))} (${formatIDR(rg.hari_terboros.total)})`
                     : '—';
+
+                let scoreCardHtml = '';
+                if (calendarData.bulan_lampau) {
+                    const sb = calendarData.skor_bulan;
+                    if (sb && sb.tersedia) {
+                        const txtColor = sb.status === 'Sehat'
+                            ? 'text-emerald-600'
+                            : (sb.status === 'Waspada' ? 'text-amber-600' : 'text-rose-600');
+                        const badgeCls = sb.status === 'Sehat'
+                            ? 'bg-emerald-100 text-emerald-700'
+                            : (sb.status === 'Waspada' ? 'bg-amber-100 text-amber-700' : 'bg-rose-100 text-rose-700');
+                        scoreCardHtml = `
+                            <button type="button" data-open-snapshot="1" class="bg-slate-50 hover:bg-indigo-50/70 rounded-2xl p-3 border border-slate-100 hover:border-indigo-200 text-left transition-colors w-full">
+                                <span class="text-[10px] font-black text-slate-400 uppercase block">Nilai Bulan</span>
+                                <div class="flex items-center gap-1.5 flex-wrap mt-0.5">
+                                    <span class="text-sm font-black ${txtColor}">${esc(sb.skor)}<span class="text-[11px] text-slate-400 font-bold">/100</span></span>
+                                    <span class="px-1.5 py-0.5 rounded text-[10px] font-black ${badgeCls}">${esc(sb.status)}</span>
+                                </div>
+                            </button>
+                        `;
+                    } else {
+                        scoreCardHtml = `
+                            <div class="bg-slate-50 rounded-2xl p-3 border border-slate-100">
+                                <span class="text-[10px] font-black text-slate-400 uppercase block">Nilai Bulan</span>
+                                <span class="text-xs font-bold text-slate-400 italic">Belum ada nilai</span>
+                            </div>
+                        `;
+                    }
+                } else {
+                    const curScore = (healthData && healthData.score !== null && healthData.score !== undefined) ? healthData.score : null;
+                    if (curScore !== null) {
+                        const st = healthData.status || 'Sehat';
+                        const txtColor = st === 'Sehat'
+                            ? 'text-emerald-600'
+                            : (st === 'Waspada' ? 'text-amber-600' : 'text-rose-600');
+                        const badgeCls = st === 'Sehat'
+                            ? 'bg-emerald-100 text-emerald-700'
+                            : (st === 'Waspada' ? 'bg-amber-100 text-amber-700' : 'bg-rose-100 text-rose-700');
+                        scoreCardHtml = `
+                            <div class="bg-slate-50 rounded-2xl p-3 border border-slate-100">
+                                <span class="text-[10px] font-black text-slate-400 uppercase block">Nilai Bulan</span>
+                                <div class="flex items-center gap-1.5 flex-wrap mt-0.5">
+                                    <span class="text-sm font-black ${txtColor}">${esc(curScore)}<span class="text-[11px] text-slate-400 font-bold">/100</span></span>
+                                    <span class="px-1.5 py-0.5 rounded text-[10px] font-black ${badgeCls}">${esc(st)}</span>
+                                </div>
+                            </div>
+                        `;
+                    } else {
+                        scoreCardHtml = `
+                            <div class="bg-slate-50 rounded-2xl p-3 border border-slate-100">
+                                <span class="text-[10px] font-black text-slate-400 uppercase block">Nilai Bulan</span>
+                                <span class="text-xs font-bold text-slate-400 italic">Belum ada data</span>
+                            </div>
+                        `;
+                    }
+                }
+
                 summaryEl.innerHTML = `
+                    ${scoreCardHtml}
                     <div class="bg-slate-50 rounded-2xl p-3 border border-slate-100">
                         <span class="text-[10px] font-black text-slate-400 uppercase block">Total Bulan</span>
                         <span class="text-sm font-black text-slate-800">${formatIDR(rg.total_bulan || 0)}</span>
@@ -3959,21 +4542,29 @@ if (!isset($_SESSION['chat_csrf_token'])) {
             }
 
             tbody.innerHTML = accounts.map(acc => {
-                const trxsBefore = transactions.filter(t => t.accountId === acc.id && new Date(t.date).getTime() < startTime);
+                const incBefore = (incomes || [])
+                    .filter(i => parseInt(i.buku_tabungan_id, 10) === acc.id && String(i.tanggal_pemasukan) < startVal)
+                    .reduce((sum, i) => sum + parseFloat(i.nominal || 0), 0);
+                const trxsBefore = transactions.filter(t => t.accountId === acc.id && String(t.date || '').slice(0, 10) < startVal);
                 const totalBefore = trxsBefore.reduce((sum, t) => sum + t.amount, 0);
-                const saldoAwal = acc.initial - totalBefore;
+                const saldoAwal = acc.initial + incBefore - totalBefore;
+
+                const incDuring = (incomes || [])
+                    .filter(i => parseInt(i.buku_tabungan_id, 10) === acc.id && String(i.tanggal_pemasukan) >= startVal && String(i.tanggal_pemasukan) <= endVal)
+                    .reduce((sum, i) => sum + parseFloat(i.nominal || 0), 0);
+                const totalDebit = saldoAwal + incDuring;
 
                 const trxsDuring = transactions.filter(t => {
-                    const tTime = new Date(t.date).getTime();
-                    return t.accountId === acc.id && tTime >= startTime && tTime <= endTime;
+                    const tDate = String(t.date || '').slice(0, 10);
+                    return t.accountId === acc.id && tDate >= startVal && tDate <= endVal;
                 });
                 const totalKredit = trxsDuring.reduce((sum, t) => sum + t.amount, 0);
-                const saldoAkhir = saldoAwal - totalKredit;
+                const saldoAkhir = totalDebit - totalKredit;
 
                 return `
                     <tr class="hover:bg-slate-50 transition-colors">
                         <td class="py-3 font-bold text-slate-800 truncate max-w-[80px]" title="${esc(acc.name)}">${esc(acc.name)}</td>
-                        <td class="py-3 text-right font-bold text-slate-600">${formatIDR(saldoAwal)}</td>
+                        <td class="py-3 text-right font-bold text-slate-600">${formatIDR(totalDebit)}</td>
                         <td class="py-3 text-right font-bold text-rose-500">-${formatIDR(totalKredit)}</td>
                         <td class="py-3 text-right font-bold text-indigo-600">${formatIDR(saldoAkhir)}</td>
                         <td class="py-3 text-center">
@@ -4212,6 +4803,217 @@ if (!isset($_SESSION['chat_csrf_token'])) {
             }).catch(err => {
                 console.error("Gagal cetak PDF:", err);
                 showToast('Terjadi kesalahan saat mengunduh laporan.', 'error');
+            });
+        }
+
+        // --- EKSPOR EXCEL / CSV & YOUR MONEY TRAIL ---
+        async function openLedgerExportModal() {
+            initLedgerDates();
+            const bookSelect = document.getElementById('exp-book-select');
+            if (bookSelect) {
+                const prev = bookSelect.value;
+                bookSelect.innerHTML = `<option value="">Semua Buku Tabungan (Terpecah per Buku)</option>` +
+                    accounts.map(a => `<option value="${a.id}">${esc(a.name)}</option>`).join('');
+                if (prev && [...bookSelect.options].some(o => o.value === prev)) {
+                    bookSelect.value = prev;
+                }
+            }
+            openModal('modal-ledger-export');
+            lucide.createIcons();
+            await refreshLedgerExportPreview();
+        }
+
+        async function refreshLedgerExportPreview() {
+            const startVal = document.getElementById('ledger-start')?.value || '';
+            const endVal = document.getElementById('ledger-end')?.value || '';
+            const bookId = document.getElementById('exp-book-select')?.value || '';
+            const body = document.getElementById('exp-preview-body');
+            const label = document.getElementById('exp-period-label');
+            if (label && startVal && endVal) {
+                label.innerText = `Periode: ${startVal} s.d. ${endVal}`;
+            }
+            if (!body) return;
+            if (!startVal || !endVal) {
+                body.innerHTML = `<p class="text-rose-500 font-bold text-center py-4">Harap isi rentang tanggal Dari dan Sampai.</p>`;
+                return;
+            }
+            body.innerHTML = `<p class="text-slate-400 italic text-center py-6">Memuat pratinjau laporan dari server...</p>`;
+
+            try {
+                const qs = new URLSearchParams({
+                    action: 'ledger_preview',
+                    start_date: startVal,
+                    end_date: endVal,
+                });
+                if (bookId) qs.set('buku_tabungan_id', bookId);
+
+                const res = await fetch(`api/transaksi.php?${qs.toString()}`);
+                const json = await res.json();
+                if (json.status !== 'success' || !json.data) {
+                    body.innerHTML = `<p class="text-rose-500 font-bold text-center py-4">${esc(json.message || 'Gagal memuat pratinjau.')}</p>`;
+                    return;
+                }
+
+                const rpt = json.data;
+                const gt = rpt.grand_total || { saldo_awal: 0, total_pemasukan: 0, total_pengeluaran: 0, saldo_akhir: 0 };
+                let html = `
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-indigo-950 text-white p-4 rounded-2xl">
+                        <div><span class="block text-[10px] uppercase text-indigo-200 font-bold">Saldo Awal</span><b class="text-sm">${formatIDR(gt.saldo_awal)}</b></div>
+                        <div><span class="block text-[10px] uppercase text-indigo-200 font-bold">Total Pemasukan</span><b class="text-sm text-emerald-300">+${formatIDR(gt.total_pemasukan)}</b></div>
+                        <div><span class="block text-[10px] uppercase text-indigo-200 font-bold">Total Pengeluaran</span><b class="text-sm text-rose-300">-${formatIDR(gt.total_pengeluaran)}</b></div>
+                        <div><span class="block text-[10px] uppercase text-indigo-200 font-bold">Saldo Akhir</span><b class="text-sm">${formatIDR(gt.saldo_akhir)}</b></div>
+                    </div>
+                `;
+
+                if (!rpt.books || rpt.books.length === 0) {
+                    html += `<p class="text-slate-400 italic text-center py-6">Tidak ada buku tabungan pada filter ini.</p>`;
+                } else {
+                    html += rpt.books.map(b => `
+                        <div class="border border-slate-200 rounded-2xl overflow-hidden">
+                            <div class="bg-slate-50 px-4 py-3 flex flex-wrap justify-between items-center gap-2 border-b border-slate-200">
+                                <span class="font-black text-slate-800">${esc(b.nama_buku)}</span>
+                                <div class="flex flex-wrap gap-3 text-[11px] font-bold">
+                                    <span class="text-slate-500">Awal: ${formatIDR(b.saldo_awal)}</span>
+                                    <span class="text-emerald-600">+${formatIDR(b.total_pemasukan)}</span>
+                                    <span class="text-rose-600">-${formatIDR(b.total_pengeluaran)}</span>
+                                    <span class="text-indigo-700">Akhir: ${formatIDR(b.saldo_akhir)}</span>
+                                </div>
+                            </div>
+                            <div class="overflow-x-auto max-h-60 overflow-y-auto">
+                                <table class="w-full text-left text-[11px]">
+                                    <thead class="bg-slate-50 text-slate-400 font-bold uppercase sticky top-0">
+                                        <tr>
+                                            <th class="px-3 py-2">Tgl Masuk</th>
+                                            <th class="px-3 py-2 text-right">Pemasukan</th>
+                                            <th class="px-3 py-2">Tgl Keluar</th>
+                                            <th class="px-3 py-2">Keterangan</th>
+                                            <th class="px-3 py-2">Kategori</th>
+                                            <th class="px-3 py-2">Anggaran</th>
+                                            <th class="px-3 py-2 text-right">Pengeluaran</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody class="divide-y divide-slate-100">
+                                        ${(!b.rows || b.rows.length === 0)
+                                            ? `<tr><td colspan="7" class="px-3 py-4 text-center text-slate-400 italic">Tidak ada mutasi pada rentang tanggal ini.</td></tr>`
+                                            : b.rows.map(row => `
+                                                <tr class="hover:bg-slate-50/70">
+                                                    <td class="px-3 py-2 whitespace-nowrap">${esc(row.tanggal_pemasukan)}</td>
+                                                    <td class="px-3 py-2 text-right font-bold text-emerald-600">${formatIDR(row.nominal_pemasukan || 0)}</td>
+                                                    <td class="px-3 py-2 whitespace-nowrap">${esc(row.tanggal_pengeluaran)}</td>
+                                                    <td class="px-3 py-2 font-semibold text-slate-800">${esc(row.keterangan)}</td>
+                                                    <td class="px-3 py-2">${esc(row.kategori)}</td>
+                                                    <td class="px-3 py-2">${esc(row.anggaran)}</td>
+                                                    <td class="px-3 py-2 text-right font-bold text-rose-600">${formatIDR(row.nominal_pengeluaran || 0)}</td>
+                                                </tr>
+                                            `).join('')}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    `).join('');
+                }
+                body.innerHTML = html;
+            } catch (err) {
+                body.innerHTML = `<p class="text-rose-500 font-bold text-center py-4">Gagal terhubung ke server.</p>`;
+            }
+        }
+
+        function downloadLedgerExport(format) {
+            const startVal = document.getElementById('ledger-start')?.value || '';
+            const endVal = document.getElementById('ledger-end')?.value || '';
+            const bookId = document.getElementById('exp-book-select')?.value || '';
+            if (!startVal || !endVal) {
+                showToast('Harap isi rentang tanggal laporan.', 'error');
+                return;
+            }
+            const qs = new URLSearchParams({
+                action: format === 'csv' ? 'export_csv' : 'export_excel',
+                start_date: startVal,
+                end_date: endVal,
+            });
+            if (bookId) qs.set('buku_tabungan_id', bookId);
+            window.location.href = `api/transaksi.php?${qs.toString()}`;
+            showToast(format === 'csv' ? 'Mengunduh file CSV...' : 'Mengunduh file Excel (.xlsx)...', 'success');
+        }
+
+        async function openMoneyTrailModal() {
+            openModal('modal-money-trail');
+            lucide.createIcons();
+            const currentYear = new Date().getFullYear();
+            await loadMoneyTrailYear(currentYear);
+        }
+
+        async function loadMoneyTrailYear(yearVal) {
+            const year = parseInt(yearVal, 10) || new Date().getFullYear();
+            const grid = document.getElementById('mt-months-grid');
+            if (grid) {
+                grid.innerHTML = `<p class="col-span-full text-center text-indigo-100 text-xs py-8 italic">Memuat jejak skor bulanan...</p>`;
+            }
+            try {
+                const res = await fetch(`api/transaksi.php?action=score_recap&year=${year}`);
+                const json = await res.json();
+                if (json.status !== 'success' || !json.data) {
+                    if (grid) grid.innerHTML = `<p class="col-span-full text-center text-rose-100 text-xs py-8">${esc(json.message || 'Gagal memuat skor.')}</p>`;
+                    return;
+                }
+                const d = json.data;
+                safeSetText('mt-banner-year', String(d.year));
+                safeSetText('mt-avg-score', d.average_score !== null ? `${d.average_score}/100` : '—');
+                safeSetText('mt-recorded-meta', `${d.recorded_count || 0}/12 bulan tercatat`);
+
+                const sel = document.getElementById('mt-year-select');
+                if (sel && Array.isArray(d.available_years)) {
+                    sel.innerHTML = d.available_years.map(y => `<option value="${y}" ${Number(y) === Number(d.year) ? 'selected' : ''}>${y}</option>`).join('');
+                }
+
+                if (grid && Array.isArray(d.months)) {
+                    grid.innerHTML = d.months.map(m => {
+                        const hasScore = m.score !== null;
+                        const pillCls = !hasScore
+                            ? 'bg-white/10 border-white/15 text-indigo-100'
+                            : (m.status === 'Sehat'
+                                ? 'bg-emerald-400/20 border-emerald-200/40 text-white'
+                                : (m.status === 'Waspada'
+                                    ? 'bg-amber-400/25 border-amber-200/50 text-white'
+                                    : 'bg-rose-400/25 border-rose-200/50 text-white'));
+                        const badgeCls = !hasScore
+                            ? 'bg-white/15 text-indigo-100'
+                            : (m.status === 'Sehat'
+                                ? 'bg-emerald-500 text-white'
+                                : (m.status === 'Waspada' ? 'bg-amber-400 text-slate-900' : 'bg-rose-500 text-white'));
+                        return `
+                            <div class="rounded-2xl border p-3.5 backdrop-blur-sm flex flex-col justify-between gap-2 ${pillCls}">
+                                <div class="flex items-center justify-between gap-1">
+                                    <span class="text-xs font-black">${esc(m.name)}</span>
+                                    ${hasScore ? `<span class="text-[10px] font-black px-2 py-0.5 rounded-full ${badgeCls}">${esc(m.status)}</span>` : ''}
+                                </div>
+                                <div>
+                                    <p class="${hasScore ? 'text-2xl font-black' : 'text-xs font-bold italic text-indigo-100/90'}">${esc(m.label)}</p>
+                                </div>
+                            </div>
+                        `;
+                    }).join('');
+                }
+            } catch (err) {
+                if (grid) grid.innerHTML = `<p class="col-span-full text-center text-rose-100 text-xs py-8">Gagal terhubung ke server.</p>`;
+            }
+        }
+
+        function downloadMoneyTrailPDF() {
+            const area = document.getElementById('mt-capture-area');
+            if (!area) return;
+            const yearTxt = document.getElementById('mt-banner-year')?.innerText || new Date().getFullYear();
+            showToast('Menyiapkan PDF Your Money Trail...', 'info');
+            html2pdf().set({
+                margin: 0.35,
+                filename: `Your_Money_Trail_${yearTxt}.pdf`,
+                image: { type: 'jpeg', quality: 0.98 },
+                html2canvas: { scale: 2, useCORS: true },
+                jsPDF: { unit: 'in', format: 'a4', orientation: 'landscape' }
+            }).from(area).save().then(() => {
+                showToast('PDF Your Money Trail berhasil diunduh!', 'success');
+            }).catch(() => {
+                showToast('Gagal mengunduh Your Money Trail.', 'error');
             });
         }
 
@@ -4576,23 +5378,6 @@ if (!isset($_SESSION['chat_csrf_token'])) {
                     </div>
                 </div>
 
-                ${d.priority_budgets ? `
-                <div class="space-y-2 pt-1">
-                    <span class="text-[9px] text-slate-400 font-black uppercase">Alokasi Prioritas Anggaran</span>
-                    <div class="grid grid-cols-3 gap-2">
-                        ${BUDGET_PRIORITY_ORDER.map(p => {
-                            const meta = BUDGET_PRIORITY_META[p];
-                            const item = d.priority_budgets[p] || { limit: 0, spent: 0, count: 0 };
-                            return `
-                                <div class="${meta.cardClass} border rounded-xl p-2 text-center">
-                                    <span class="text-[9px] font-black uppercase block">${meta.label} (${item.count})</span>
-                                    <span class="text-[10px] font-bold text-slate-700 block">${formatIDR(item.limit)}</span>
-                                </div>
-                            `;
-                        }).join('')}
-                    </div>
-                </div>` : ''}
-
                 ${d.kategori_terbesar ? `
                 <div class="text-xs text-slate-500">
                     Kategori pengeluaran terbesar bulan ini: <span class="font-black text-slate-800">${esc(d.kategori_terbesar)}</span> (${formatIDR(d.kategori_terbesar_total)})
@@ -4666,27 +5451,27 @@ if (!isset($_SESSION['chat_csrf_token'])) {
                     calendarMonth = toLocalDateStr(new Date()).slice(0, 7);
                 }
 
-                const [resCat, resAcc, resTrx, resTiers, resNotif, resHealth, resCal] = await Promise.all([
-                    fetch('api/kategori.php'),
-                    fetch('api/buku_tabungan.php'),
-                    fetch('api/transaksi.php'),
-                    fetch('api/tingkat_anggaran.php?action=list'),
-                    fetch('api/notifikasi.php?action=list'),
-                    fetch('api/kesehatan_finansial.php?mode=me'),
-                    fetch(`api/transaksi.php?action=calendar&month=${encodeURIComponent(calendarMonth)}`),
+                const fetchJsonNoStore = async (url) => {
+                    const res = await fetch(url, { cache: 'no-store' });
+                    return await res.json();
+                };
+
+                const settled = await Promise.allSettled([
+                    fetchJsonNoStore('api/kategori.php'),
+                    fetchJsonNoStore('api/buku_tabungan.php'),
+                    fetchJsonNoStore('api/transaksi.php'),
+                    fetchJsonNoStore('api/tingkat_anggaran.php?action=list'),
+                    fetchJsonNoStore('api/notifikasi.php?action=list'),
+                    fetchJsonNoStore('api/kesehatan_finansial.php?mode=me'),
+                    fetchJsonNoStore(`api/transaksi.php?action=calendar&month=${encodeURIComponent(calendarMonth)}`),
+                    fetchJsonNoStore('api/dashboard.php?mode=user'),
+                    fetchJsonNoStore('api/pemasukan.php'),
                 ]);
 
-                const [jsonCat, jsonAcc, jsonTrx, jsonTiers, jsonNotif, jsonHealth, jsonCal] = await Promise.all([
-                    resCat.json(),
-                    resAcc.json(),
-                    resTrx.json(),
-                    resTiers.json(),
-                    resNotif.json(),
-                    resHealth.json(),
-                    resCal.json(),
-                ]);
+                const valOrNull = (r) => (r.status === 'fulfilled' ? r.value : null);
+                const [jsonCat, jsonAcc, jsonTrx, jsonTiers, jsonNotif, jsonHealth, jsonCal, jsonUserOv, jsonInc] = settled.map(valOrNull);
 
-                if (jsonCat.status === 'success') {
+                if (jsonCat && jsonCat.status === 'success') {
                     categories = jsonCat.data.map(c => ({
                         id: parseInt(c.id, 10),
                         id_user: c.user_id ? parseInt(c.user_id, 10) : null,
@@ -4697,7 +5482,7 @@ if (!isset($_SESSION['chat_csrf_token'])) {
                     }));
                 }
 
-                if (jsonAcc.status === 'success') {
+                if (jsonAcc && jsonAcc.status === 'success') {
                     accounts = jsonAcc.data.map(a => ({
                         id: parseInt(a.id, 10),
                         id_user: parseInt(a.user_id, 10),
@@ -4727,7 +5512,7 @@ if (!isset($_SESSION['chat_csrf_token'])) {
                     }));
                 }
 
-                if (jsonTrx.status === 'success') {
+                if (jsonTrx && jsonTrx.status === 'success') {
                     transactions = jsonTrx.data.map(t => ({
                         id: parseInt(t.id, 10),
                         accountId: parseInt(t.buku_tabungan_id, 10),
@@ -4746,21 +5531,29 @@ if (!isset($_SESSION['chat_csrf_token'])) {
                     }));
                 }
 
-                if (jsonTiers.status === 'success') {
+                if (jsonTiers && jsonTiers.status === 'success') {
                     tiers = jsonTiers.data;
                 }
 
-                if (jsonNotif.status === 'success') {
+                if (jsonNotif && jsonNotif.status === 'success') {
                     notifications = jsonNotif.data || [];
                     unreadCount = Number(jsonNotif.unread_count || 0);
                 }
 
-                if (jsonHealth.status === 'success') {
+                if (jsonHealth && jsonHealth.status === 'success') {
                     healthData = jsonHealth.data;
                 }
 
-                if (jsonCal.status === 'success') {
+                if (jsonCal && jsonCal.status === 'success') {
                     calendarData = jsonCal.data;
+                }
+
+                if (jsonUserOv && jsonUserOv.status === 'success') {
+                    userOverviewData = jsonUserOv.data;
+                }
+
+                if (jsonInc && jsonInc.status === 'success') {
+                    incomes = Array.isArray(jsonInc.data) ? jsonInc.data : [];
                 }
             } catch (err) {
                 console.error('Gagal mengambil data dari server:', err);

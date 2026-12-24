@@ -2,246 +2,234 @@
 declare(strict_types=1);
 
 /**
- * Perhitungan skor kesehatan finansial (v2).
+ * Perhitungan skor kesehatan finansial (jatah harian, pembulatan ke atas, peminjaman hari masa depan,
+ * dan penalti kustom 3 tingkat tetap tanpa pelicinan awal bulan).
  * Kelas ini murni: tanpa DB, session, atau waktu sistem; seluruh parameter diambil dari ScoringConfig.
  */
 final class FinancialHealth
 {
     /**
-     * Nilai kepatuhan satu anggaran (0..1) dari pemakaian terhadap limit efektif.
+     * Menghitung jatah harian, hari terpakai (pembulatan ke atas), dan hari pinjam masa depan untuk satu pos.
      *
-     * @param float                    $used  Total pemakaian atau proyeksi
-     * @param float                    $limit Limit efektif anggaran
-     * @param array<string,mixed>|null $cfg   Konfigurasi parameter rumus
-     * @return float Nilai kepatuhan antara 0.0 dan 1.0
+     * @param float $modalPos          Nominal modal pos (nominalAnggaran_a atau nominalAnggaranBebas)
+     * @param float $terpakai          Total pengeluaran tercatat pada pos bulan berjalan
+     * @param int   $hariKe            Tanggal berjalan dalam bulan (1..jumlahHariSebulan)
+     * @param int   $jumlahHariSebulan Total hari dalam bulan berjalan
+     * @return array{modal:float,jatah_harian:float,terpakai:float,hari_terpakai:int,hari_pinjam:int}
      */
-    public static function budgetScore(float $used, float $limit, ?array $cfg = null): float
-    {
-        if ($limit <= 0) {
-            return 0.0;
-        }
-        $cfg = $cfg ?? ScoringConfig::defaults();
-        $u = max(0.0, $used) / $limit;
-        $a = (float) $cfg['aman_hingga'];
-        $v = (float) $cfg['nilai_di_limit'];
-        $z = (float) $cfg['nol_di'];
-
-        if ($u <= $a) {
-            return 1.0;
-        }
-        if ($u <= 1.0) {
-            return 1.0 - (($u - $a) / (1.0 - $a)) * (1.0 - $v);
-        }
-        if ($u <= $z) {
-            return $v - (($u - 1.0) / ($z - 1.0)) * $v;
-        }
-        return 0.0;
-    }
-
-    /**
-     * Menghitung nilai kepatuhan satu anggaran dengan komponen laju (pemakaian + proyeksi akhir bulan).
-     *
-     * @param float                    $used        Pemakaian bulan berjalan
-     * @param float                    $limit       Limit efektif bulan berjalan
-     * @param int                      $day         Hari berjalan dalam bulan (1..daysInMonth)
-     * @param int                      $daysInMonth Jumlah hari dalam bulan
-     * @param array<string,mixed>|null $cfg         Konfigurasi parameter rumus
-     * @return array{c:float,c_pakai:float,c_proyeksi:?float,w_laju:float,proyeksi:?float}
-     */
-    public static function budgetScorePace(
-        float $used,
-        float $limit,
-        int $day,
-        int $daysInMonth,
-        ?array $cfg = null
+    public static function posUsage(
+        float $modalPos,
+        float $terpakai,
+        int $hariKe,
+        int $jumlahHariSebulan
     ): array {
-        $cfg = $cfg ?? ScoringConfig::defaults();
-        $cPakai = self::budgetScore($used, $limit, $cfg);
-        $daysInMonth = max(1, $daysInMonth);
-        $day = max(1, min($day, $daysInMonth));
+        $jumlahHariSebulan = max(1, $jumlahHariSebulan);
+        $hariKe = max(1, min($hariKe, $jumlahHariSebulan));
+        $modalPos = max(0.0, $modalPos);
+        $terpakai = max(0.0, $terpakai);
 
-        if ($day < (int) $cfg['hari_min_proyeksi'] || $limit <= 0) {
-            return [
-                'c'          => $cPakai,
-                'c_pakai'    => $cPakai,
-                'c_proyeksi' => null,
-                'w_laju'     => 0.0,
-                'proyeksi'   => null,
-            ];
+        $jatahHarian = $modalPos / $jumlahHariSebulan;
+
+        if ($terpakai <= 0.0) {
+            $hariTerpakai = 0;
+        } elseif ($jatahHarian > 0.0) {
+            $rasio = $terpakai / $jatahHarian;
+            // Toleransi 1e-9 menghindari lonjakan +1 hari akibat presisi biner float saat pembagian persis bulat
+            $hariTerpakai = (int) ceil($rasio - 1e-9);
+        } else {
+            $hariTerpakai = $jumlahHariSebulan + (int) ceil($terpakai - 1e-9);
         }
 
-        $proyeksi = (max(0.0, $used) / $day) * $daysInMonth;
-        $cProy = self::budgetScore($proyeksi, $limit, $cfg);
-        $w = (float) $cfg['laju_bobot_maks'] * ($day / $daysInMonth);
+        $hariPinjam = max(0, $hariTerpakai - $hariKe);
 
         return [
-            'c'          => (1.0 - $w) * $cPakai + $w * $cProy,
-            'c_pakai'    => $cPakai,
-            'c_proyeksi' => $cProy,
-            'w_laju'     => $w,
-            'proyeksi'   => $proyeksi,
+            'modal'         => $modalPos,
+            'jatah_harian'  => $jatahHarian,
+            'terpakai'      => $terpakai,
+            'hari_terpakai' => $hariTerpakai,
+            'hari_pinjam'   => $hariPinjam,
         ];
     }
 
     /**
-     * Bobot tingkat: urut (urutan, id); n tingkat maka bobot n..1.
+     * Indikator 1 (S1 — 35%): Ketahanan Saldo & Dana Sisa/Bebas (Pilihan 1).
+     * Mengevaluasi pemakaian jatah harian pos Sisa (otomatis tingkat Tersier).
      *
-     * @param array<int,array{id:int,urutan:int}> $tiers Daftar tingkat milik user
-     * @return array<int,int> Peta tier_id => bobot
-     */
-    public static function tierWeights(array $tiers): array
-    {
-        usort($tiers, static fn($a, $b) => [$a['urutan'], $a['id']] <=> [$b['urutan'], $b['id']]);
-        $n = count($tiers);
-        $w = [];
-        foreach ($tiers as $i => $t) {
-            $w[(int) $t['id']] = $n - $i;
-        }
-        return $w;
-    }
-
-    /**
-     * Indikator 1: Ketahanan dan Kecukupan Saldo (R, Q, K).
-     *
-     * @param array<int,array{saldo:float,sisa_limit:float}> $books          Daftar buku tabungan
-     * @param float                                          $saldoAwalBulan Total saldo awal bulan
-     * @param float                                          $pengeluaran30h Pengeluaran 30 hari terakhir
-     * @param array<string,mixed>|null                       $cfg            Konfigurasi parameter rumus
-     * @return array{score:?float,r:?float,q:?float,k:?float}
+     * @param array<int,array{saldo:float}>         $books              Daftar buku tabungan user
+     * @param float                                 $saldoAwalBulan     Modal saldo awal bulan di tanggal 1
+     * @param float                                 $pemasukanBulanIni  Total pemasukan bulan berjalan
+     * @param array<int,array<string,mixed>>        $budgets            Daftar anggaran bulan berjalan
+     * @param float                                 $pengeluaranBebas   Pengeluaran bulan berjalan di luar anggaran
+     * @param float                                 $penaltiTersier     Besaran penalti harian tingkat Tersier (default 5)
+     * @param int                                   $hariKe             Tanggal berjalan
+     * @param int                                   $jumlahHariSebulan  Jumlah hari bulan berjalan
+     * @return array<string,mixed>
      */
     public static function saldoIndicator(
         array $books,
         float $saldoAwalBulan,
-        float $pengeluaran30h,
-        ?array $cfg = null
+        float $pemasukanBulanIni,
+        array $budgets,
+        float $pengeluaranBebas,
+        float $penaltiTersier,
+        int $hariKe,
+        int $jumlahHariSebulan
     ): array {
+        $besaranPenalti = abs($penaltiTersier);
         if ($books === []) {
-            return ['score' => null, 'r' => null, 'q' => null, 'k' => null];
+            return [
+                'score'                  => null,
+                'nominal_anggaran_bebas' => 0.0,
+                'jatah_harian'           => 0.0,
+                'terpakai'               => 0.0,
+                'hari_terpakai'          => 0,
+                'hari_pinjam'            => 0,
+                'penalti_harian'         => $besaranPenalti,
+                'saldo_total'            => 0.0,
+            ];
         }
-        $cfg = $cfg ?? ScoringConfig::defaults();
 
-        $saldo = 0.0;
-        $sisa = 0.0;
-        $tertutup = 0.0;
+        $saldoTotal = 0.0;
         foreach ($books as $b) {
-            $sb = (float) $b['saldo'];
-            $sl = max(0.0, (float) ($b['sisa_limit'] ?? 0.0));
-            $saldo += $sb;
-            $sisa += $sl;
-            $tertutup += min(max(0.0, $sb), $sl);
+            $saldoTotal += (float) ($b['saldo'] ?? 0.0);
         }
 
-        $r = $saldoAwalBulan > 0 ? min(1.0, max(0.0, $saldo / $saldoAwalBulan)) : 0.0;
-        $harian = max(0.0, $pengeluaran30h) / 30.0;
-        $q = $harian > 0
-            ? min(1.0, max(0.0, ($saldo / $harian) / (float) $cfg['runway_penuh_hari']))
-            : ($saldo > 0 ? 1.0 : 0.0);
-        $k = $sisa > 0 ? ($tertutup / $sisa) : null;
+        $totalNominalAnggaran = 0.0;
+        foreach ($budgets as $b) {
+            $nom = (float) ($b['nominal_anggaran'] ?? $b['limit_efektif'] ?? 0.0);
+            if ($nom > 0.0) {
+                $totalNominalAnggaran += $nom;
+            }
+        }
 
-        if ($k === null) {
-            $sumRQ = (float) $cfg['s1_w_r'] + (float) $cfg['s1_w_q'];
-            $wr = $sumRQ > 0 ? (float) $cfg['s1_w_r'] / $sumRQ : 0.5;
-            $score = 100.0 * ($wr * $r + (1.0 - $wr) * $q);
+        $nominalAnggaranBebas = max(0.0, $saldoAwalBulan + $pemasukanBulanIni - $totalNominalAnggaran);
+        $pos = self::posUsage($nominalAnggaranBebas, $pengeluaranBebas, $hariKe, $jumlahHariSebulan);
+
+        if ($saldoTotal <= 0.0) {
+            $score = 0.0;
         } else {
-            $sumRQK = (float) $cfg['s1_w_r'] + (float) $cfg['s1_w_q'] + (float) $cfg['s1_w_k'];
-            $wr = $sumRQK > 0 ? (float) $cfg['s1_w_r'] / $sumRQK : 0.35;
-            $wq = $sumRQK > 0 ? (float) $cfg['s1_w_q'] / $sumRQK : 0.35;
-            $wk = $sumRQK > 0 ? (float) $cfg['s1_w_k'] / $sumRQK : 0.30;
-            $score = 100.0 * ($wr * $r + $wq * $q + $wk * $k);
+            $score = max(0.0, 100.0 - ($pos['hari_pinjam'] * $besaranPenalti));
         }
 
-        return ['score' => $score, 'r' => $r, 'q' => $q, 'k' => $k];
+        return [
+            'score'                  => $score,
+            'nominal_anggaran_bebas' => round($nominalAnggaranBebas, 2),
+            'jatah_harian'           => round($pos['jatah_harian'], 2),
+            'terpakai'               => round($pos['terpakai'], 2),
+            'hari_terpakai'          => $pos['hari_terpakai'],
+            'hari_pinjam'            => $pos['hari_pinjam'],
+            'penalti_harian'         => $besaranPenalti,
+            'saldo_total'            => round($saldoTotal, 2),
+        ];
     }
 
     /**
-     * Indikator 2: Kepatuhan Anggaran berbasis laju dan bobot tingkat.
+     * Indikator 2 (S2 — 40%): Kepatuhan Jatah Harian Anggaran (penalti seragam 5 poin/hari pinjam).
      *
-     * @param array<int,array{id?:int,nama?:string,tingkat?:string,limit_efektif:float,terpakai:float,bobot:int}> $budgets
-     * @param int                                                                                                    $day
-     * @param int                                                                                                    $daysInMonth
-     * @param array<string,mixed>|null                                                                               $cfg
+     * @param array<int,array<string,mixed>> $budgets            Daftar anggaran user
+     * @param int                            $hariKe             Tanggal berjalan
+     * @param int                            $jumlahHariSebulan  Jumlah hari bulan berjalan
+     * @param array<string,mixed>|null       $cfg                Konfigurasi parameter rumus
      * @return array{score:?float,detail:array<int,array<string,mixed>>}
      */
     public static function anggaranIndicator(
         array $budgets,
-        int $day,
-        int $daysInMonth,
+        int $hariKe,
+        int $jumlahHariSebulan,
         ?array $cfg = null
     ): array {
         $cfg = $cfg ?? ScoringConfig::defaults();
-        $sumW = 0;
-        $sum = 0.0;
+        $penaltiKepatuhan = abs((float) ($cfg['penalti_kepatuhan_harian'] ?? 5.0));
+
+        $activeCount = 0;
+        $totalHariPinjam = 0;
         $detail = [];
 
         foreach ($budgets as $b) {
-            $limitEfektif = (float) $b['limit_efektif'];
-            if ($limitEfektif <= 0) {
+            $nominalAnggaran = (float) ($b['nominal_anggaran'] ?? $b['limit_efektif'] ?? 0.0);
+            $terpakai = max(0.0, (float) ($b['terpakai'] ?? 0.0));
+            if ($nominalAnggaran <= 0.0 && $terpakai <= 0.0) {
                 continue;
             }
-            $terpakai = max(0.0, (float) $b['terpakai']);
-            $bobot = (int) $b['bobot'];
-            $p = self::budgetScorePace($terpakai, $limitEfektif, $day, $daysInMonth, $cfg);
 
-            $sumW += $bobot;
-            $sum += $bobot * $p['c'];
+            $pos = self::posUsage($nominalAnggaran, $terpakai, $hariKe, $jumlahHariSebulan);
+            $penaltiPrioritas = abs((float) ($b['penalti_harian'] ?? $cfg['penalti_default_tersier'] ?? 5.0));
+
+            if ($nominalAnggaran > 0.0) {
+                $activeCount++;
+                $totalHariPinjam += $pos['hari_pinjam'];
+            }
+
             $detail[] = [
-                'id'            => (int) ($b['id'] ?? 0),
-                'nama'          => (string) ($b['nama'] ?? ''),
-                'tingkat'       => (string) ($b['tingkat'] ?? $cfg['tingkat_fallback']),
-                'bobot'         => $bobot,
-                'limit_efektif' => $limitEfektif,
-                'terpakai'      => $terpakai,
-                'u'             => $terpakai / $limitEfektif,
-                'proyeksi'      => $p['proyeksi'],
-                'c'             => $p['c'],
-                'c_pakai'       => $p['c_pakai'],
-                'c_proyeksi'    => $p['c_proyeksi'],
-                'w_laju'        => $p['w_laju'],
+                'id'               => (int) ($b['id'] ?? 0),
+                'nama'             => (string) ($b['nama'] ?? ''),
+                'tingkat'          => (string) ($b['tingkat'] ?? $cfg['tingkat_fallback']),
+                'nominal_anggaran' => round($nominalAnggaran, 2),
+                'limit_efektif'    => round($nominalAnggaran, 2),
+                'terpakai'         => round($terpakai, 2),
+                'jatah_harian'     => round($pos['jatah_harian'], 2),
+                'hari_terpakai'    => $pos['hari_terpakai'],
+                'hari_pinjam'      => $pos['hari_pinjam'],
+                'penalti_harian'   => $penaltiPrioritas,
+                'penalti_s2'       => round(($nominalAnggaran > 0.0 ? $pos['hari_pinjam'] : 0) * $penaltiKepatuhan, 2),
+                'penalti_s3'       => round($pos['hari_pinjam'] * $penaltiPrioritas, 2),
             ];
         }
 
         return [
-            'score'  => $sumW > 0 ? (100.0 * $sum / $sumW) : null,
+            'score'  => $activeCount > 0 ? max(0.0, 100.0 - ($totalHariPinjam * $penaltiKepatuhan)) : null,
             'detail' => $detail,
         ];
     }
 
     /**
-     * Indikator 3: Komposisi Pengeluaran 30 hari terhadap batas porsi tiap tingkat.
+     * Indikator 3 (S3 — 25%): Komposisi Prioritas Pengeluaran berdasarkan penalti kustom 3 tingkat.
      *
-     * @param array<int,array{tingkat?:string,nama?:string,spent:float,batas_porsi:?float}> $tiers
-     * @param array<string,mixed>|null                                                      $cfg
+     * @param array<int,array<string,mixed>> $budgetDetail Detail pos anggaran terhitung
+     * @param array<string,mixed>            $s1Detail     Detail pos Sisa terhitung
+     * @param bool                           $hasData      Apakah user memiliki buku tabungan/data
      * @return array{score:?float,detail:array<int,array<string,mixed>>}
      */
-    public static function komposisiIndicator(array $tiers, ?array $cfg = null): array
-    {
-        $cfg = $cfg ?? ScoringConfig::defaults();
-        $total = 0.0;
-        foreach ($tiers as $t) {
-            $total += max(0.0, (float) $t['spent']);
-        }
-        if ($total <= 0) {
+    public static function komposisiIndicator(
+        array $budgetDetail,
+        array $s1Detail,
+        bool $hasData = true
+    ): array {
+        if (!$hasData) {
             return ['score' => null, 'detail' => []];
         }
 
-        $excess = 0.0;
+        $totalPenalti = 0.0;
         $detail = [];
-        foreach ($tiers as $t) {
-            $spent = max(0.0, (float) $t['spent']);
-            $p = $spent / $total;
-            $batas = $t['batas_porsi'] === null ? null : (float) $t['batas_porsi'];
-            $k = $batas === null ? 0.0 : max(0.0, $p - ($batas / 100.0));
-            $excess += $k;
+
+        foreach ($budgetDetail as $b) {
+            $hp = max(0, (int) ($b['hari_pinjam'] ?? 0));
+            $pen = abs((float) ($b['penalti_harian'] ?? 5.0));
+            $poin = $hp * $pen;
+            $totalPenalti += $poin;
             $detail[] = [
-                'tingkat'     => (string) ($t['tingkat'] ?? $t['nama'] ?? ''),
-                'spent'       => $spent,
-                'batas_porsi' => $batas,
-                'porsi'       => $p,
-                'kelebihan'   => $k,
+                'nama'           => (string) ($b['nama'] ?? ''),
+                'tingkat'        => (string) ($b['tingkat'] ?? 'Tersier'),
+                'hari_pinjam'    => $hp,
+                'penalti_harian' => $pen,
+                'penalti_poin'   => round($poin, 2),
             ];
         }
 
-        $score = 100.0 * (1.0 - min(1.0, $excess / (float) $cfg['toleransi_komposisi']));
+        $sisaHp = max(0, (int) ($s1Detail['hari_pinjam'] ?? 0));
+        $sisaPen = abs((float) ($s1Detail['penalti_harian'] ?? 5.0));
+        $sisaPoin = $sisaHp * $sisaPen;
+        $totalPenalti += $sisaPoin;
+        $detail[] = [
+            'nama'           => 'Sisa / Bebas',
+            'tingkat'        => 'Tersier',
+            'hari_pinjam'    => $sisaHp,
+            'penalti_harian' => $sisaPen,
+            'penalti_poin'   => round($sisaPoin, 2),
+        ];
+
+        $score = max(0.0, 100.0 - $totalPenalti);
+
         return ['score' => $score, 'detail' => $detail];
     }
 
@@ -288,95 +276,107 @@ final class FinancialHealth
     }
 
     /**
-     * Menghitung daftar penyebab penurunan (poin hilang) tiap sumber, diurutkan dari terbesar.
+     * Menghitung daftar penyebab penurunan (poin hilang berbobot) tiap sumber, diurutkan dari terbesar.
+     * Total poin hilang = 100 - skor_dasar.
      *
-     * @param array<string,array<string,mixed>> $ind             Indikator terhitung (weight_norm, available)
-     * @param array<string,mixed>               $s1              Detail indikator saldo
-     * @param array<int,array<string,mixed>>    $budgetDetail    Detail indikator anggaran
-     * @param array<int,array<string,mixed>>    $komposisiDetail Detail indikator komposisi
-     * @param array<string,mixed>|null          $cfg             Konfigurasi parameter rumus
-     * @return array<int,array<string,mixed>> Daftar penyebab penurunan terurut menurun
+     * @param array<string,array<string,mixed>> $ind          Indikator terhitung
+     * @param array<string,mixed>               $s1           Detail S1
+     * @param array<int,array<string,mixed>>    $budgetDetail Detail anggaran S2
+     * @param array<int,array<string,mixed>>    $kompDetail   Detail komposisi S3
+     * @return array<int,array<string,mixed>>
      */
     public static function penalties(
         array $ind,
         array $s1,
         array $budgetDetail,
-        array $komposisiDetail,
-        ?array $cfg = null
+        array $kompDetail
     ): array {
-        $cfg = $cfg ?? ScoringConfig::defaults();
-        $list = [];
+        $losses = [];
 
-        // 1. Poin hilang Ketahanan & Kecukupan Saldo
-        if (!empty($ind['saldo']['available']) && $s1['score'] !== null) {
-            $loss = (float) $ind['saldo']['weight_norm'] * (100.0 - (float) $s1['score']);
-            if ($loss > 0.0001) {
-                $bestKey = 'Q';
-                $bestVal = INF;
-                foreach (['K' => $s1['k'] ?? null, 'Q' => $s1['q'] ?? null, 'R' => $s1['r'] ?? null] as $k => $v) {
-                    if ($v !== null && (float) $v < $bestVal - 1e-9) {
-                        $bestVal = (float) $v;
-                        $bestKey = $k;
-                    }
+        $addLoss = static function (string $key, string $sumber, string $jenis, float $amount, array $extra = []) use (&$losses): void {
+            if ($amount <= 0.0001) {
+                return;
+            }
+            if (!isset($losses[$key])) {
+                $losses[$key] = array_merge([
+                    'sumber'    => $sumber,
+                    'jenis'     => $jenis,
+                    '_raw_loss' => 0.0,
+                ], $extra);
+            }
+            $losses[$key]['_raw_loss'] += $amount;
+        };
+
+        // 1. Poin hilang S1 (Saldo habis atau Sisa meminjam masa depan)
+        if (!empty($ind['saldo']['available']) && $ind['saldo']['score'] !== null) {
+            $lossS1 = (float) $ind['saldo']['weight_norm'] * (100.0 - (float) $s1['score']);
+            if ($lossS1 > 0.0001) {
+                if ((float) ($s1['saldo_total'] ?? 0.0) <= 0.0) {
+                    $addLoss('saldo_habis', 'Ketahanan saldo', 'saldo', $lossS1, ['petunjuk' => 'SALDO_HABIS']);
+                } else {
+                    $addLoss('sisa_bebas', 'Dana Sisa / Bebas', 'sisa', $lossS1, [
+                        'hari_pinjam' => (int) ($s1['hari_pinjam'] ?? 0),
+                    ]);
                 }
-                $list[] = [
-                    'sumber'      => 'Ketahanan saldo',
-                    'jenis'       => 'saldo',
-                    'poin_hilang' => round($loss, 1),
-                    '_raw_loss'   => $loss,
-                    'petunjuk'    => $bestKey,
-                ];
             }
         }
 
-        // 2. Poin hilang per anggaran
+        // 2. Poin hilang S2 (Anggaran meminjam masa depan)
         if (!empty($ind['anggaran']['available']) && $budgetDetail !== []) {
-            $sumW = 0.0;
+            $sumPenS2 = 0.0;
             foreach ($budgetDetail as $b) {
-                $sumW += (float) $b['bobot'];
+                $sumPenS2 += (float) ($b['penalti_s2'] ?? 0.0);
             }
-            if ($sumW > 0.0) {
-                $wnAng = (float) $ind['anggaran']['weight_norm'];
+            if ($sumPenS2 > 0.0) {
+                $s2LossTotal = (float) $ind['anggaran']['weight_norm'] * (100.0 - (float) $ind['anggaran']['score']);
                 foreach ($budgetDetail as $b) {
-                    $loss = $wnAng * ((float) $b['bobot'] / $sumW) * (1.0 - (float) $b['c']) * 100.0;
-                    if ($loss > 0.0001) {
-                        $list[] = [
-                            'sumber'      => (string) $b['nama'],
-                            'jenis'       => 'anggaran',
-                            'poin_hilang' => round($loss, 1),
-                            '_raw_loss'   => $loss,
-                        ];
+                    $pS2 = (float) ($b['penalti_s2'] ?? 0.0);
+                    if ($pS2 > 0.0) {
+                        $share = $s2LossTotal * ($pS2 / $sumPenS2);
+                        $key = 'budget_' . (int) $b['id'] . '_' . (string) $b['nama'];
+                        $addLoss($key, (string) $b['nama'], 'anggaran', $share, [
+                            'hari_pinjam' => (int) $b['hari_pinjam'],
+                            'tingkat'     => (string) $b['tingkat'],
+                        ]);
                     }
                 }
             }
         }
 
-        // 3. Poin hilang per tingkat komposisi
-        if (!empty($ind['komposisi']['available']) && $komposisiDetail !== []) {
-            $sumEx = 0.0;
-            foreach ($komposisiDetail as $t) {
-                $sumEx += (float) $t['kelebihan'];
+        // 3. Poin hilang S3 (Komposisi prioritas penalti kustom)
+        if (!empty($ind['komposisi']['available']) && $kompDetail !== []) {
+            $sumPenS3 = 0.0;
+            foreach ($kompDetail as $k) {
+                $sumPenS3 += (float) ($k['penalti_poin'] ?? 0.0);
             }
-            if ($sumEx > 0.0) {
-                $wnKomp = (float) $ind['komposisi']['weight_norm'];
-                $factor = min(1.0, $sumEx / (float) $cfg['toleransi_komposisi']);
-                foreach ($komposisiDetail as $t) {
-                    $ex = (float) $t['kelebihan'];
-                    if ($ex > 0.0001) {
-                        $loss = $wnKomp * 100.0 * ($ex / $sumEx) * $factor;
-                        $list[] = [
-                            'sumber'      => (string) $t['tingkat'],
-                            'jenis'       => 'komposisi',
-                            'poin_hilang' => round($loss, 1),
-                            '_raw_loss'   => $loss,
-                        ];
+            if ($sumPenS3 > 0.0) {
+                $s3LossTotal = (float) $ind['komposisi']['weight_norm'] * (100.0 - (float) $ind['komposisi']['score']);
+                // Cocokkan penalti S3 ke masing-masing pos (anggaran atau Sisa)
+                foreach ($budgetDetail as $b) {
+                    $pS3 = (float) ($b['penalti_s3'] ?? 0.0);
+                    if ($pS3 > 0.0) {
+                        $share = $s3LossTotal * ($pS3 / $sumPenS3);
+                        $key = 'budget_' . (int) $b['id'] . '_' . (string) $b['nama'];
+                        $addLoss($key, (string) $b['nama'], 'anggaran', $share, [
+                            'hari_pinjam' => (int) $b['hari_pinjam'],
+                            'tingkat'     => (string) $b['tingkat'],
+                        ]);
                     }
+                }
+                $sisaPoin = (float) ($kompDetail[count($kompDetail) - 1]['penalti_poin'] ?? 0.0);
+                if ($sisaPoin > 0.0) {
+                    $shareSisa = $s3LossTotal * ($sisaPoin / $sumPenS3);
+                    $addLoss('sisa_bebas', 'Dana Sisa / Bebas', 'sisa', $shareSisa, [
+                        'hari_pinjam' => (int) ($s1['hari_pinjam'] ?? 0),
+                    ]);
                 }
             }
         }
 
+        $list = array_values($losses);
         usort($list, static fn($a, $b) => $b['_raw_loss'] <=> $a['_raw_loss']);
         foreach ($list as &$item) {
+            $item['poin_hilang'] = round($item['_raw_loss'], 1);
             unset($item['_raw_loss']);
         }
         unset($item);
@@ -385,19 +385,20 @@ final class FinancialHealth
     }
 
     /**
-     * Menghitung skor akhir kesehatan finansial beserta rincian, pelicinan, guardrail, keyakinan, dan penyebab penurunan.
+     * Menghitung skor akhir kesehatan finansial tanpa pelicinan awal bulan,
+     * memakai 3 indikator berbobot dan guardrail saldo habis (<= 39).
      *
      * @param array{
-     *   books:array<int,array{saldo:float,sisa_limit:float}>,
+     *   books:array<int,array{saldo:float}>,
      *   saldo_awal_bulan:float,
-     *   pengeluaran_30h:float,
+     *   pemasukan_bulan_ini?:float,
+     *   pengeluaran_bebas_bulan_ini?:float,
+     *   penalti_tersier?:float,
      *   budgets:array<int,array<string,mixed>>,
-     *   komposisi:array<int,array<string,mixed>>,
      *   day:int,
      *   days_in_month:int,
-     *   skor_bulan_lalu:?int,
-     *   hari_tercatat_30h:int,
-     *   jumlah_trx_30h:int
+     *   hari_tercatat_30h?:int,
+     *   jumlah_trx_30h?:int
      * } $in Data input keuangan user
      * @param array<string,mixed>|null $cfg Konfigurasi parameter rumus
      * @return array<string,mixed>
@@ -406,17 +407,28 @@ final class FinancialHealth
     {
         $cfg = $cfg ?? ScoringConfig::defaults();
         $books = $in['books'] ?? [];
-        $day = (int) ($in['day'] ?? 15);
-        $daysInMonth = (int) ($in['days_in_month'] ?? 30);
+        $hasData = count($books) > 0;
+        $hariKe = (int) ($in['day'] ?? 15);
+        $jumlahHariSebulan = (int) ($in['days_in_month'] ?? 30);
+        $budgets = $in['budgets'] ?? [];
+
+        $saldoAwalBulan = (float) ($in['saldo_awal_bulan'] ?? 0.0);
+        $pemasukanBulanIni = (float) ($in['pemasukan_bulan_ini'] ?? 0.0);
+        $pengeluaranBebas = (float) ($in['pengeluaran_bebas_bulan_ini'] ?? 0.0);
+        $penaltiTersier = (float) ($in['penalti_tersier'] ?? $cfg['penalti_default_tersier'] ?? 5.0);
 
         $s1 = self::saldoIndicator(
             $books,
-            (float) ($in['saldo_awal_bulan'] ?? 0.0),
-            (float) ($in['pengeluaran_30h'] ?? 0.0),
-            $cfg
+            $saldoAwalBulan,
+            $pemasukanBulanIni,
+            $budgets,
+            $pengeluaranBebas,
+            $penaltiTersier,
+            $hariKe,
+            $jumlahHariSebulan
         );
-        $s2 = self::anggaranIndicator($in['budgets'] ?? [], $day, $daysInMonth, $cfg);
-        $s3 = self::komposisiIndicator($in['komposisi'] ?? [], $cfg);
+        $s2 = self::anggaranIndicator($budgets, $hariKe, $jumlahHariSebulan, $cfg);
+        $s3 = self::komposisiIndicator($s2['detail'], $s1, $hasData);
 
         $parts = [
             'saldo'     => [$s1['score'], (float) $cfg['w_saldo']],
@@ -424,17 +436,17 @@ final class FinancialHealth
             'komposisi' => [$s3['score'], (float) $cfg['w_komposisi']],
         ];
 
-        $sumW = 0.0;
+        $totalBobot = 0.0;
         foreach ($parts as [$s, $w]) {
             if ($s !== null) {
-                $sumW += $w;
+                $totalBobot += $w;
             }
         }
 
         $ind = [];
-        $dasar = null;
+        $skorDasar = null;
         foreach ($parts as $k => [$s, $w]) {
-            $wn = ($s !== null && $sumW > 0.0) ? ($w / $sumW) : 0.0;
+            $wn = ($s !== null && $totalBobot > 0.0) ? ($w / $totalBobot) : 0.0;
             $ind[$k] = [
                 'score'       => $s === null ? null : round((float) $s, 1),
                 'weight'      => $w,
@@ -443,41 +455,27 @@ final class FinancialHealth
                 'available'   => $s !== null,
             ];
             if ($s !== null) {
-                $dasar = ($dasar ?? 0.0) + ($wn * (float) $s);
+                $skorDasar = ($skorDasar ?? 0.0) + ($wn * (float) $s);
             }
         }
 
-        $skor = $dasar;
-        $dihaluskan = false;
+        $skorKerja = $skorDasar;
         $guardrail = false;
-        $skorBulanLalu = $in['skor_bulan_lalu'] ?? null;
-        $hariPelicinan = (int) $cfg['hari_pelicinan'];
+        $saldoTotal = (float) ($s1['saldo_total'] ?? 0.0);
+        $maksSaldoHabis = (int) ($cfg['skor_maks_saldo_habis'] ?? 39);
 
-        if ($skor !== null && $skorBulanLalu !== null && $hariPelicinan > 0) {
-            $a = min(1.0, $day / $hariPelicinan);
-            if ($a < 1.0) {
-                $skor = ($a * $skor) + ((1.0 - $a) * (float) $skorBulanLalu);
-                $dihaluskan = true;
-            }
-        }
-
-        $saldoTotal = 0.0;
-        foreach ($books as $b) {
-            $saldoTotal += (float) $b['saldo'];
-        }
-        $maksSaldoHabis = (int) $cfg['skor_maks_saldo_habis'];
-        if ($skor !== null && count($books) > 0 && $saldoTotal <= 0.0 && $skor > $maksSaldoHabis) {
-            $skor = (float) $maksSaldoHabis;
+        if ($skorKerja !== null && $hasData && $saldoTotal <= 0.0 && $skorKerja > $maksSaldoHabis) {
+            $skorKerja = (float) $maksSaldoHabis;
             $guardrail = true;
         }
 
-        $final = $skor === null ? null : (int) max(0, min(100, (int) round($skor)));
+        $final = $skorKerja === null ? null : (int) max(0, min(100, (int) round($skorKerja)));
 
         return [
             'score'          => $final,
             'status'         => self::status($final, $cfg),
-            'skor_dasar'     => $dasar === null ? null : round($dasar, 1),
-            'dihaluskan'     => $dihaluskan,
+            'skor_dasar'     => $skorDasar === null ? null : round($skorDasar, 1),
+            'dihaluskan'     => false,
             'guardrail'      => $guardrail,
             'keyakinan'      => self::confidence(
                 (int) ($in['hari_tercatat_30h'] ?? 0),
@@ -490,7 +488,7 @@ final class FinancialHealth
                 'anggaran'  => $s2['detail'],
                 'komposisi' => $s3['detail'],
             ],
-            'penyebab_turun' => self::penalties($ind, $s1, $s2['detail'], $s3['detail'], $cfg),
+            'penyebab_turun' => self::penalties($ind, $s1, $s2['detail'], $s3['detail']),
         ];
     }
 }
