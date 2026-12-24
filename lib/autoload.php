@@ -5,6 +5,11 @@ date_default_timezone_set('Asia/Jakarta');
 
 require_once __DIR__ . '/config.php';
 
+$vendorAutoload = __DIR__ . '/../vendor/autoload.php';
+if (is_file($vendorAutoload)) {
+    require_once $vendorAutoload;
+}
+
 spl_autoload_register(static function (string $class): void {
     $class = ltrim($class, '\\');
     // Hanya muat kelas sederhana dari folder lib/

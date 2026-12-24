@@ -29,19 +29,20 @@ final class TingkatAndSecurityTest extends TestCase
         return $uid;
     }
 
-    public function testScenario54TierNameUniquePerUser(): void
+    public function testScenario54OnlyThreeFixedTiersAndCustomCreationRejected(): void
     {
         $u1 = $this->createUser('s54a@example.com');
-        $u2 = $this->createUser('s54b@example.com');
+        $tiers = TingkatService::list($this->pdo, $u1);
+        $this->assertCount(3, $tiers);
+        $this->assertSame('Primer', $tiers[0]['nama_tingkat']);
+        $this->assertEqualsWithDelta(1.0, $tiers[0]['skor_penalti'], 0.01);
+        $this->assertSame('Sekunder', $tiers[1]['nama_tingkat']);
+        $this->assertEqualsWithDelta(3.0, $tiers[1]['skor_penalti'], 0.01);
+        $this->assertSame('Tersier', $tiers[2]['nama_tingkat']);
+        $this->assertEqualsWithDelta(5.0, $tiers[2]['skor_penalti'], 0.01);
 
-        // User 2 boleh memakai nama 'Darurat' meski User 1 sudah memakainya
-        TingkatService::create($this->pdo, $u1, 'Darurat', 4, 15.0);
-        $createdU2 = TingkatService::create($this->pdo, $u2, 'Darurat', 4, 15.0);
-        $this->assertSame('Darurat', $createdU2['nama_tingkat']);
-
-        // User 1 tidak boleh membuat nama duplikat (termasuk nama bawaan 'Primer')
         $this->expectException(InvalidArgumentException::class);
-        TingkatService::create($this->pdo, $u1, 'darurat', 5, 10.0);
+        TingkatService::create($this->pdo, $u1, 'Darurat', 4, 2.0);
     }
 
     public function testScenario55DefaultTierCannotBeDeleted(): void
@@ -50,34 +51,32 @@ final class TingkatAndSecurityTest extends TestCase
         $sekunderId = TingkatService::getDefaultSekunderId($this->pdo, $uid);
 
         $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage('bawaan');
+        $this->expectExceptionMessage('tidak dapat dihapus');
         TingkatService::delete($this->pdo, $uid, $sekunderId);
     }
 
-    public function testScenario56TierInUseCannotBeDeleted(): void
+    public function testScenario56TierPenaltyCanBeCustomizedAndValidated(): void
     {
         $uid = $this->createUser('s56@example.com');
-        $custom = TingkatService::create($this->pdo, $uid, 'Investasi', 4, 25.0);
+        $tiers = TingkatService::list($this->pdo, $uid);
+        $tersierId = $tiers[2]['id'];
 
-        $this->pdo->prepare("INSERT INTO tb_buku_tabungan (user_id, nama_buku, saldo_awal, saldo_saat_ini) VALUES (?, 'Utama', 2000000, 2000000)")
-            ->execute([$uid]);
-        $bukuId = (int) $this->pdo->lastInsertId();
-
-        AnggaranService::create($this->pdo, $uid, $bukuId, 'Reksadana', 500000.0, $custom['id']);
+        $updated = TingkatService::update($this->pdo, $uid, $tersierId, -8.0);
+        $this->assertSame('Tersier', $updated['nama_tingkat']);
+        $this->assertEqualsWithDelta(8.0, $updated['skor_penalti'], 0.01);
 
         $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage('masih dipakai oleh 1 anggaran');
-        TingkatService::delete($this->pdo, $uid, $custom['id']);
+        TingkatService::update($this->pdo, $uid, $tersierId, 150.0);
     }
 
     public function testScenario57UserCannotModifyOtherUsersTier(): void
     {
         $u1 = $this->createUser('s57a@example.com');
         $u2 = $this->createUser('s57b@example.com');
-        $custom1 = TingkatService::create($this->pdo, $u1, 'Tabungan Anak', 4, 10.0);
+        $tiers1 = TingkatService::list($this->pdo, $u1);
 
         $this->expectException(RuntimeException::class);
-        TingkatService::update($this->pdo, $u2, $custom1['id'], 'Dibajak', 4, 20.0);
+        TingkatService::update($this->pdo, $u2, $tiers1[0]['id'], 9.0);
     }
 
     public function testScenario58PublicRegistrationWithAdminRoleRejected(): void

@@ -193,6 +193,33 @@ final class DashboardService
         $stmtRecent->execute([$userId]);
         $recentTransactions = $stmtRecent->fetchAll();
 
+        $daysInMonth = (int) $today->format('t');
+        $dailyAmounts = array_fill(1, $daysInMonth, 0.0);
+        $stmtDaily = $pdo->prepare("
+            SELECT DAY(t.tanggal_transaksi) AS hari, COALESCE(SUM(t.nominal), 0) AS total
+            FROM tb_transaksi t
+            JOIN tb_buku_tabungan b ON t.buku_tabungan_id = b.id
+            WHERE b.user_id = ?
+              AND t.tanggal_transaksi >= ?
+              AND t.tanggal_transaksi < ?
+            GROUP BY DAY(t.tanggal_transaksi)
+        ");
+        $stmtDaily->execute([$userId, $monthStart, $nextMonthStart]);
+        foreach ($stmtDaily->fetchAll() as $dr) {
+            $dNum = (int) $dr['hari'];
+            if (isset($dailyAmounts[$dNum])) {
+                $dailyAmounts[$dNum] = (float) $dr['total'];
+            }
+        }
+        $monthlyDailyTrend = [];
+        for ($d = 1; $d <= $daysInMonth; $d++) {
+            $monthlyDailyTrend[] = [
+                'day'    => $d,
+                'date'   => $today->format('Y-m-') . str_pad((string) $d, 2, '0', STR_PAD_LEFT),
+                'amount' => $dailyAmounts[$d],
+            ];
+        }
+
         return [
             'total_balance'       => $totalBalance,
             'monthly_expense'     => $monthlyExpense,
@@ -204,6 +231,12 @@ final class DashboardService
             'needs'               => $needs,
             'wants'               => $wants,
             'recent_transactions' => $recentTransactions,
+            'monthly_daily_trend' => [
+                'periode'       => $periode,
+                'days_in_month' => $daysInMonth,
+                'today_day'     => (int) $today->format('j'),
+                'items'         => $monthlyDailyTrend,
+            ],
         ];
     }
 

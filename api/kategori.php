@@ -42,6 +42,7 @@ try {
 
     elseif ($method === 'POST') {
         $input = json_decode(file_get_contents('php://input'), true) ?? $_POST;
+        CsrfGuard::requireValid(is_array($input) ? $input : null);
         $action = $_GET['action'] ?? $input['action'] ?? 'create';
 
         if ($action === 'create') {
@@ -161,6 +162,7 @@ try {
     }
 
     elseif ($method === 'DELETE') {
+        CsrfGuard::requireValid();
         $id = (int) ($_GET['id'] ?? 0);
 
         if ($id <= 0) {

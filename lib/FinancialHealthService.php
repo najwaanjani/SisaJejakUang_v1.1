@@ -2,9 +2,9 @@
 declare(strict_types=1);
 
 /**
- * Service terpusat untuk membaca basis data dan membangun skor kesehatan finansial (v2)
- * beserta kontribusi indikator, kecukupan dana, komposisi 30 hari, keyakinan data,
- * penyebab penurunan, rekomendasi, dan snapshot bulan lalu.
+ * Service terpusat untuk membaca basis data dan membangun skor kesehatan finansial
+ * menggunakan jatah harian, pembulatan ke atas, hari pinjam masa depan, penalti kustom 3 tingkat tetap,
+ * ketahanan dana Sisa, guardrail saldo habis, rekomendasi, dan snapshot bulan lalu.
  */
 final class FinancialHealthService
 {
@@ -17,7 +17,7 @@ final class FinancialHealthService
      * @param array<string,mixed>|null $cfg              Konfigurasi parameter rumus
      * @param bool                     $includeLastMonth Sertakan snapshot bulan lalu
      * @param bool                     $ensureCurrent    Pastikan periode & snapshot tersinkron
-     * @return array<string,mixed> Payload kesehatan finansial terstruktur (v2 §7.5)
+     * @return array<string,mixed> Payload kesehatan finansial terstruktur
      */
     public static function forUser(
         PDO $pdo,
@@ -42,7 +42,7 @@ final class FinancialHealthService
         $monthUpperBound = $dayAfterAsOf < $nextMonthStart ? $dayAfterAsOf : $nextMonthStart;
 
         $hariKe = (int) $asOf->format('j');
-        $hariTotal = (int) $asOf->format('t');
+        $jumlahHariSebulan = (int) $asOf->format('t');
         $start30d = $asOf->modify('-29 days')->format('Y-m-d');
 
         $isHistorical = $asOfDate < $todayReal->format('Y-m-d');
@@ -52,7 +52,7 @@ final class FinancialHealthService
             BudgetPeriodService::ensureForUser($pdo, $userId, $asOf, $cfg);
         }
 
-        // 1. Ambil buku tabungan user dan rekonstruksi saldo pada tanggal asOf
+        // 1. Ambil buku tabungan user, saldo awal bulan, dan pemasukan bulan berjalan
         $stmtBooks = $pdo->prepare("
             SELECT id, saldo_awal, saldo_saat_ini, created_at
             FROM tb_buku_tabungan
@@ -66,6 +66,11 @@ final class FinancialHealthService
             FROM tb_transaksi
             WHERE buku_tabungan_id = ? AND tanggal_transaksi >= ?
         ");
+        $stmtIncomeAfterAsOf = $pdo->prepare("
+            SELECT COALESCE(SUM(nominal), 0)
+            FROM tb_pemasukan
+            WHERE buku_tabungan_id = ? AND tanggal_pemasukan >= ?
+        ");
         $stmtMonthBookSpent = $pdo->prepare("
             SELECT COALESCE(SUM(nominal), 0)
             FROM tb_transaksi
@@ -73,15 +78,28 @@ final class FinancialHealthService
               AND tanggal_transaksi >= ?
               AND tanggal_transaksi < ?
         ");
+        $stmtMonthBookIncome = $pdo->prepare("
+            SELECT COALESCE(SUM(nominal), 0)
+            FROM tb_pemasukan
+            WHERE buku_tabungan_id = ?
+              AND tanggal_pemasukan >= ?
+              AND tanggal_pemasukan < ?
+        ");
         $stmtHasTrxUntil = $pdo->prepare("
             SELECT 1 FROM tb_transaksi
             WHERE buku_tabungan_id = ? AND tanggal_transaksi < ?
+            LIMIT 1
+        ");
+        $stmtHasIncomeUntil = $pdo->prepare("
+            SELECT 1 FROM tb_pemasukan
+            WHERE buku_tabungan_id = ? AND tanggal_pemasukan < ?
             LIMIT 1
         ");
 
         $booksMap = [];
         $saldoSekarang = 0.0;
         $saldoAwalBulan = 0.0;
+        $pemasukanBulanIni = 0.0;
 
         foreach ($books as $book) {
             $bookId = (int) $book['id'];
@@ -90,7 +108,13 @@ final class FinancialHealthService
             if ($ensureCurrent === false || $isHistorical) {
                 if ($createdTs > $asOfEndTs) {
                     $stmtHasTrxUntil->execute([$bookId, $dayAfterAsOf]);
-                    if ($stmtHasTrxUntil->fetchColumn() === false) {
+                    $hasTrx = $stmtHasTrxUntil->fetchColumn() !== false;
+                    $hasInc = false;
+                    if (!$hasTrx) {
+                        $stmtHasIncomeUntil->execute([$bookId, $dayAfterAsOf]);
+                        $hasInc = $stmtHasIncomeUntil->fetchColumn() !== false;
+                    }
+                    if (!$hasTrx && !$hasInc) {
                         continue;
                     }
                 }
@@ -98,21 +122,27 @@ final class FinancialHealthService
 
             $stmtAfterAsOf->execute([$bookId, $dayAfterAsOf]);
             $trxAfter = (float) $stmtAfterAsOf->fetchColumn();
-            $balAtAsOf = (float) $book['saldo_saat_ini'] + $trxAfter;
+            $stmtIncomeAfterAsOf->execute([$bookId, $dayAfterAsOf]);
+            $incomeAfter = (float) $stmtIncomeAfterAsOf->fetchColumn();
+            $balAtAsOf = (float) $book['saldo_saat_ini'] + $trxAfter - $incomeAfter;
             $saldoSekarang += $balAtAsOf;
+
+            $stmtMonthBookIncome->execute([$bookId, $monthStart, $monthUpperBound]);
+            $incomeMonth = (float) $stmtMonthBookIncome->fetchColumn();
+            $pemasukanBulanIni += $incomeMonth;
 
             if ($createdTs < $monthStart . ' 00:00:00') {
                 $stmtMonthBookSpent->execute([$bookId, $monthStart, $monthUpperBound]);
                 $spentMonth = (float) $stmtMonthBookSpent->fetchColumn();
-                $saldoAwalBulan += ($balAtAsOf + $spentMonth);
+                $saldoAwalBulan += ($balAtAsOf + $spentMonth - $incomeMonth);
             } else {
                 $saldoAwalBulan += (float) $book['saldo_awal'];
             }
 
-            $booksMap[$bookId] = ['saldo' => $balAtAsOf, 'sisa_limit' => 0.0];
+            $booksMap[$bookId] = ['saldo' => $balAtAsOf];
         }
 
-        // 2. Pengeluaran 30 hari terakhir + jumlah hari & transaksi untuk keyakinan data
+        // 2. Pengeluaran 30 hari terakhir untuk label keyakinan data
         $stmt30h = $pdo->prepare("
             SELECT COALESCE(SUM(t.nominal), 0) AS total_30h,
                    COUNT(DISTINCT t.tanggal_transaksi) AS hari_30h,
@@ -129,19 +159,20 @@ final class FinancialHealthService
         $hariTercatat30h = (int) ($stats30h['hari_30h'] ?? 0);
         $jumlahTrx30h = (int) ($stats30h['trx_30h'] ?? 0);
 
-        // 3. Tingkat anggaran, bobot, dan fallback tier (Tersier)
+        // 3. 3 tingkat anggaran tetap beserta skor penalti kustom user & fallback Tersier
         $tiers = TingkatService::list($pdo, $userId);
         $tierMap = [];
-        $tierOrderInput = [];
+        $penaltiTersier = (float) ($cfg['penalti_default_tersier'] ?? 5.0);
         foreach ($tiers as $t) {
             $tid = (int) $t['id'];
             $tierMap[$tid] = $t;
-            $tierOrderInput[] = ['id' => $tid, 'urutan' => (int) $t['urutan']];
+            if (strcasecmp((string) $t['nama_tingkat'], (string) ($cfg['tingkat_fallback'] ?? 'Tersier')) === 0) {
+                $penaltiTersier = (float) $t['skor_penalti'];
+            }
         }
-        $weights = FinancialHealth::tierWeights($tierOrderInput);
         $fallbackTierId = TingkatService::fallbackTierId($pdo, $userId, $cfg);
 
-        // 4. Anggaran + periode bulan acuan + terpakai (termasuk perhitungan sisa_limit per buku)
+        // 4. Anggaran + periode bulan acuan + terpakai bulan berjalan
         $stmtBudgets = $pdo->prepare("
             SELECT a.id, a.buku_tabungan_id, a.nama_anggaran, a.batas_limit, a.tingkat_id,
                    p.limit_dasar, p.bawa_sisa, p.limit_efektif,
@@ -174,37 +205,43 @@ final class FinancialHealthService
             if ($historicalFlag === 1 && $br['limit_efektif'] === null && (float) $br['batas_limit'] <= 0) {
                 continue;
             }
-            $limitEfektif = $br['limit_efektif'] !== null
+            $nominalAnggaran = $br['limit_efektif'] !== null
                 ? (float) $br['limit_efektif']
                 : (float) $br['batas_limit'];
             $terpakai = (float) $br['terpakai'];
             $tid = $br['tingkat_id'] !== null ? (int) $br['tingkat_id'] : $fallbackTierId;
-            $bobot = $weights[$tid] ?? 1;
-            $tingkatName = isset($tierMap[$tid])
-                ? (string) $tierMap[$tid]['nama_tingkat']
-                : (string) $cfg['tingkat_fallback'];
-
-            $bookId = (int) $br['buku_tabungan_id'];
-            if (isset($booksMap[$bookId]) && $limitEfektif > 0.0) {
-                $booksMap[$bookId]['sisa_limit'] += max(0.0, $limitEfektif - $terpakai);
-            }
+            $tierRow = $tierMap[$tid] ?? ($tierMap[$fallbackTierId] ?? null);
+            $tingkatName = $tierRow ? (string) $tierRow['nama_tingkat'] : (string) $cfg['tingkat_fallback'];
+            $penaltiHarian = $tierRow ? (float) $tierRow['skor_penalti'] : $penaltiTersier;
 
             $budgetsInput[] = [
-                'id'            => (int) $br['id'],
-                'nama'          => (string) $br['nama_anggaran'],
-                'tingkat'       => $tingkatName,
-                'limit_efektif' => $limitEfektif,
-                'terpakai'      => $terpakai,
-                'bobot'         => $bobot,
+                'id'               => (int) $br['id'],
+                'nama'             => (string) $br['nama_anggaran'],
+                'tingkat'          => $tingkatName,
+                'nominal_anggaran' => $nominalAnggaran,
+                'terpakai'         => $terpakai,
+                'penalti_harian'   => $penaltiHarian,
             ];
         }
 
-        // 5. Komposisi pengeluaran 30 hari per tingkat (Bebas & tingkat_id NULL masuk fallback Tersier)
+        // 5. Pengeluaran di luar anggaran (Sisa / Bebas) bulan berjalan
+        $stmtBebas = $pdo->prepare("
+            SELECT COALESCE(SUM(t.nominal), 0)
+            FROM tb_transaksi t
+            JOIN tb_buku_tabungan b ON t.buku_tabungan_id = b.id
+            WHERE b.user_id = ?
+              AND t.anggaran_id IS NULL
+              AND t.tanggal_transaksi >= ?
+              AND t.tanggal_transaksi < ?
+        ");
+        $stmtBebas->execute([$userId, $monthStart, $monthUpperBound]);
+        $pengeluaranBebasBulanIni = (float) $stmtBebas->fetchColumn();
+
+        // 6. Ringkasan pengeluaran 30 hari per tingkat (untuk kartu komposisi UI)
         $spentByTier = [];
         foreach ($tiers as $t) {
             $spentByTier[(int) $t['id']] = 0.0;
         }
-
         $stmtKomp = $pdo->prepare("
             SELECT a.tingkat_id AS raw_tid, COALESCE(SUM(t.nominal), 0) AS total
             FROM tb_transaksi t
@@ -227,38 +264,29 @@ final class FinancialHealthService
         }
 
         $totalKomp = array_sum($spentByTier);
-        $komposisiInput = [];
         $komposisiTingkat = [];
         foreach ($tiers as $t) {
             $tid = (int) $t['id'];
             $spent = round($spentByTier[$tid] ?? 0.0, 2);
-            $batas = $t['batas_porsi'] !== null ? (float) $t['batas_porsi'] : null;
             $porsi = $totalKomp > 0 ? round(($spent / $totalKomp) * 100.0, 1) : 0.0;
             $namaTingkat = (string) $t['nama_tingkat'];
 
-            $komposisiInput[] = [
-                'tingkat'     => $namaTingkat,
-                'spent'       => $spent,
-                'batas_porsi' => $batas,
-            ];
             $komposisiTingkat[] = [
-                'tingkat_id'  => $tid,
-                'tingkat'     => $namaTingkat,
-                'nama'        => $namaTingkat,
-                'spent'       => $spent,
-                'porsi'       => $porsi,
-                'batas_porsi' => $batas,
+                'tingkat_id'   => $tid,
+                'tingkat'      => $namaTingkat,
+                'nama'         => $namaTingkat,
+                'spent'        => $spent,
+                'porsi'        => $porsi,
+                'skor_penalti' => (float) $t['skor_penalti'],
             ];
         }
 
-        // 6. Snapshot skor bulan lalu (tidak dihitung ulang)
-        $skorBulanLaluInt = null;
+        // 7. Snapshot skor bulan lalu (untuk tampilan perbandingan; tidak dipakai untuk pelicinan)
         $skorBulanLalu = null;
         if ($includeLastMonth) {
             $prevPeriode = (new DateTimeImmutable($monthStart, $tz))->modify('-1 month')->format('Y-m');
             $snap = SkorBulananService::get($pdo, $userId, $prevPeriode);
             if ($snap !== null && $snap['score'] !== null) {
-                $skorBulanLaluInt = (int) $snap['score'];
                 $skorBulanLalu = [
                     'periode' => $snap['periode'],
                     'score'   => $snap['score'],
@@ -267,29 +295,28 @@ final class FinancialHealthService
             }
         }
 
-        // 7. Hitung skor terpusat
+        // 8. Hitung skor terpusat
         $calc = FinancialHealth::calculate([
-            'books'             => array_values($booksMap),
-            'saldo_awal_bulan'  => $saldoAwalBulan,
-            'pengeluaran_30h'   => $pengeluaran30h,
-            'budgets'           => $budgetsInput,
-            'komposisi'         => $komposisiInput,
-            'day'               => $hariKe,
-            'days_in_month'     => $hariTotal,
-            'skor_bulan_lalu'   => $skorBulanLaluInt,
-            'hari_tercatat_30h' => $hariTercatat30h,
-            'jumlah_trx_30h'    => $jumlahTrx30h,
+            'books'                       => array_values($booksMap),
+            'saldo_awal_bulan'            => $saldoAwalBulan,
+            'pemasukan_bulan_ini'         => $pemasukanBulanIni,
+            'pengeluaran_bebas_bulan_ini' => $pengeluaranBebasBulanIni,
+            'penalti_tersier'             => $penaltiTersier,
+            'budgets'                     => $budgetsInput,
+            'day'                         => $hariKe,
+            'days_in_month'               => $jumlahHariSebulan,
+            'hari_tercatat_30h'           => $hariTercatat30h,
+            'jumlah_trx_30h'              => $jumlahTrx30h,
         ], $cfg);
 
         $rekomendasi = Recommendations::build([
-            'penyebab_turun'  => $calc['penyebab_turun'],
-            'guardrail'       => $calc['guardrail'],
-            'detail'          => $calc['detail'],
-            'saldo_total'     => $saldoSekarang,
-            'pengeluaran_30h' => $pengeluaran30h,
+            'penyebab_turun' => $calc['penyebab_turun'],
+            'guardrail'      => $calc['guardrail'],
+            'detail'         => $calc['detail'],
+            'saldo_total'    => $saldoSekarang,
         ]);
 
-        // 8. Rincian harian 7 hari terakhir (masih dipertahankan sampai K4 P4)
+        // 9. Rincian harian 7 hari terakhir
         $daily7d = [];
         for ($i = 6; $i >= 0; $i--) {
             $dKey = $asOf->modify("-{$i} days")->format('Y-m-d');
@@ -315,15 +342,17 @@ final class FinancialHealthService
         return [
             'periode'           => $periode,
             'hari_ke'           => $hariKe,
-            'hari_total'        => $hariTotal,
+            'hari_total'        => $jumlahHariSebulan,
             'score'             => $calc['score'],
             'status'            => $calc['status'],
             'skor_dasar'        => $calc['skor_dasar'],
-            'dihaluskan'        => $calc['dihaluskan'],
+            'dihaluskan'        => false,
             'guardrail'         => $calc['guardrail'],
             'keyakinan'         => $calc['keyakinan'],
             'indicators'        => $calc['indicators'],
+            'saldo_sisa_detail' => $calc['detail']['saldo'],
             'anggaran_detail'   => $calc['detail']['anggaran'],
+            'komposisi_detail'  => $calc['detail']['komposisi'],
             'komposisi_tingkat' => $komposisiTingkat,
             'penyebab_turun'    => $calc['penyebab_turun'],
             'rekomendasi'       => $rekomendasi,

@@ -10,10 +10,10 @@ VALUES ('Contoh Baku 4.9', 'baku49@example.com', '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4
 
 SET @uid := LAST_INSERT_ID();
 
-INSERT INTO tb_tingkat_anggaran (user_id, nama_tingkat, urutan, batas_porsi, is_default) VALUES
-(@uid, 'Primer', 1, NULL, 1),
-(@uid, 'Sekunder', 2, 30.00, 1),
-(@uid, 'Tersier', 3, 20.00, 1);
+INSERT INTO tb_tingkat_anggaran (user_id, nama_tingkat, urutan, skor_penalti, is_default) VALUES
+(@uid, 'Primer', 1, 1.00, 1),
+(@uid, 'Sekunder', 2, 3.00, 1),
+(@uid, 'Tersier', 3, 5.00, 1);
 
 SET @t_primer   := (SELECT id FROM tb_tingkat_anggaran WHERE user_id = @uid AND nama_tingkat = 'Primer');
 SET @t_sekunder := (SELECT id FROM tb_tingkat_anggaran WHERE user_id = @uid AND nama_tingkat = 'Sekunder');

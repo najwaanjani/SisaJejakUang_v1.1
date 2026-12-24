@@ -18,6 +18,7 @@ $method = $_SERVER['REQUEST_METHOD'];
 try {
     if ($method === 'GET') {
         TingkatService::ensureDefaults($pdo, $userId);
+        PemasukanService::ensureScheduledIncomes($pdo, $userId);
         BudgetPeriodService::ensureForUser($pdo, $userId);
 
         $stmt = $pdo->prepare("SELECT * FROM tb_buku_tabungan WHERE user_id = ? ORDER BY id DESC");
@@ -26,20 +27,7 @@ try {
 
         $result = [];
         foreach ($books as $book) {
-            // Ambil anggaran untuk buku tabungan ini (diurutkan Primer -> Sekunder -> Tersier)
-            $stmtB = $pdo->prepare("SELECT * FROM tb_anggaran WHERE buku_tabungan_id = ? ORDER BY FIELD(prioritas, 'Primer', 'Sekunder', 'Tersier'), id ASC");
-            $stmtB->execute([$book['id']]);
-            $budgets = $stmtB->fetchAll();
-            
-            // Hitung akumulasi terpakai untuk setiap anggaran
-            foreach ($budgets as &$b) {
-                $b['prioritas'] = normalizeBudgetPriority($b['prioritas'] ?? 'Primer');
-                $stmtSpent = $pdo->prepare("SELECT SUM(nominal) as spent FROM tb_transaksi WHERE buku_tabungan_id = ? AND anggaran_id = ?");
-                $stmtSpent->execute([$book['id'], $b['id']]);
-                $b['spent'] = (float) ($stmtSpent->fetch()['spent'] ?? 0);
-            }
-
-            $book['budgets'] = $budgets;
+            $book['budgets'] = AnggaranService::listByBook($pdo, $userId, (int) $book['id']);
             $result[] = $book;
         }
 
@@ -52,6 +40,7 @@ try {
         if (!is_array($input)) {
             $input = $_POST;
         }
+        CsrfGuard::requireValid($input);
         $id = (int) ($input['id'] ?? 0);
         $namaBuku = (string) ($input['nama_buku'] ?? '');
         $saldoAwal = (float) ($input['saldo_awal'] ?? 0);
@@ -71,6 +60,7 @@ try {
         if (!is_array($input)) {
             $input = $_POST;
         }
+        CsrfGuard::requireValid($input);
         $namaBuku = (string) ($input['nama_buku'] ?? '');
         $saldoAwal = (float) ($input['saldo_awal'] ?? 0);
 
@@ -88,6 +78,7 @@ try {
         if (!is_array($input)) {
             $input = $_POST;
         }
+        CsrfGuard::requireValid($input);
         $id = (int) ($input['id'] ?? $_GET['id'] ?? 0);
 
         if ($id <= 0) {

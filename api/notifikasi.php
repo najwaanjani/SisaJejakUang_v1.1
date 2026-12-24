@@ -17,6 +17,9 @@ if (!is_array($input)) {
     $input = $_POST;
 }
 $action = $_GET['action'] ?? $input['action'] ?? 'list';
+if (!in_array($action, ['list', 'unread_count'], true) || $_SERVER['REQUEST_METHOD'] !== 'GET') {
+    CsrfGuard::requireValid($input);
+}
 
 try {
     if ($action === 'list') {

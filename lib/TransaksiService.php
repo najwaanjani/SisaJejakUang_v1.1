@@ -34,23 +34,36 @@ final class TransaksiService
     }
 
     /**
-     * Menyimpan bukti struk base64 ke folder root uploads/receipts/ atau mempertahankan path yang sudah valid.
+     * Menyimpan bukti struk base64 ke folder privat storage/receipts/{user_id}/{YYYY-MM}/ atau mempertahankan path yang sudah valid.
      *
      * @param string|null $buktiRaw Data URI base64 atau path relatif gambar
      * @param string|null $rootDir  Direktori root proyek (opsional)
+     * @param int|null    $userId   ID user (opsional untuk subfolder privat)
+     * @param string|null $tanggal  Tanggal transaksi 'YYYY-MM-DD' (opsional untuk subfolder bulan)
      * @return string|null Path relatif untuk disimpan ke database, atau null
      */
-    public static function saveReceipt(?string $buktiRaw, ?string $rootDir = null): ?string
-    {
+    public static function saveReceipt(
+        ?string $buktiRaw,
+        ?string $rootDir = null,
+        ?int $userId = null,
+        ?string $tanggal = null
+    ): ?string {
         if ($buktiRaw === null || trim($buktiRaw) === '') {
             return null;
         }
         $buktiRaw = trim($buktiRaw);
         if (preg_match('/^data:([^;]+);base64,(.*)$/', $buktiRaw, $matches)) {
             $baseDir = $rootDir ?? dirname(__DIR__);
-            $uploadDir = rtrim($baseDir, '/\\') . DIRECTORY_SEPARATOR . 'uploads' . DIRECTORY_SEPARATOR . 'receipts' . DIRECTORY_SEPARATOR;
+            $uidPart = ($userId !== null && $userId > 0) ? (string) $userId : 'common';
+            $monthPart = ($tanggal !== null && preg_match('/^\d{4}-\d{2}/', $tanggal))
+                ? substr($tanggal, 0, 7)
+                : date('Y-m');
+            $relFolder = 'storage/receipts/' . $uidPart . '/' . $monthPart . '/';
+            $uploadDir = rtrim($baseDir, '/\\') . DIRECTORY_SEPARATOR
+                . 'storage' . DIRECTORY_SEPARATOR . 'receipts' . DIRECTORY_SEPARATOR
+                . $uidPart . DIRECTORY_SEPARATOR . $monthPart . DIRECTORY_SEPARATOR;
             if (!is_dir($uploadDir)) {
-                mkdir($uploadDir, 0777, true);
+                mkdir($uploadDir, 0775, true);
             }
             $decoded = base64_decode($matches[2], true);
             if ($decoded === false) {
@@ -59,6 +72,8 @@ final class TransaksiService
             $ext = 'png';
             if (strpos($matches[1], 'svg') !== false) {
                 $ext = 'svg';
+            } elseif (strpos($matches[1], 'webp') !== false) {
+                $ext = 'webp';
             } elseif (strpos($matches[1], 'jpeg') !== false || strpos($matches[1], 'jpg') !== false) {
                 $ext = 'jpg';
             }
@@ -66,9 +81,59 @@ final class TransaksiService
             if (file_put_contents($uploadDir . $newFileName, $decoded) === false) {
                 throw new RuntimeException('Gagal menyimpan file bukti struk.');
             }
-            return 'uploads/receipts/' . $newFileName;
+            return $relFolder . $newFileName;
         }
         return mb_substr($buktiRaw, 0, 255);
+    }
+
+    /**
+     * Memetakan path relatif bukti struk ke path absolut aman di storage/receipts/ atau uploads/receipts/.
+     */
+    public static function resolveReceiptFilePath(string $relativePath, ?string $rootDir = null): ?string
+    {
+        $clean = ltrim(str_replace('\\', '/', trim($relativePath)), '/');
+        if ($clean === '' || strpos($clean, '..') !== false || strpos($clean, 'data:') === 0) {
+            return null;
+        }
+
+        $baseDir = rtrim($rootDir ?? dirname(__DIR__), '/\\');
+        $candidates = [
+            $baseDir . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $clean),
+            $baseDir . DIRECTORY_SEPARATOR . 'storage' . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $clean),
+        ];
+
+        $allowedRoots = array_filter([
+            realpath($baseDir . DIRECTORY_SEPARATOR . 'storage' . DIRECTORY_SEPARATOR . 'receipts'),
+            realpath($baseDir . DIRECTORY_SEPARATOR . 'uploads' . DIRECTORY_SEPARATOR . 'receipts'),
+        ]);
+
+        foreach ($candidates as $cand) {
+            $real = realpath($cand);
+            if ($real === false || !is_file($real)) {
+                continue;
+            }
+            foreach ($allowedRoots as $root) {
+                if (strpos($real, $root) === 0) {
+                    return $real;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Menghapus berkas fisik struk lama secara aman dari storage/receipts atau uploads/receipts.
+     */
+    public static function deleteReceiptFile(?string $relativePath, ?string $rootDir = null): void
+    {
+        if ($relativePath === null || trim($relativePath) === '') {
+            return;
+        }
+        $resolved = self::resolveReceiptFilePath($relativePath, $rootDir);
+        if ($resolved !== null && is_file($resolved)) {
+            @unlink($resolved);
+        }
     }
 
     /**
@@ -119,22 +184,6 @@ final class TransaksiService
             if ($trxPeriode < $periodePertama) {
                 throw new InvalidArgumentException("Anggaran belum ada pada bulan transaksi. Pilih 'Bebas'.");
             }
-        }
-    }
-
-    /**
-     * Memastikan tanggal transaksi tidak mendahului bulan pembuatan buku tabungan.
-     *
-     * @param string $tanggal       Tanggal transaksi ('YYYY-MM-DD')
-     * @param string $bookCreatedAt Timestamp pembuatan buku tabungan
-     * @return void
-     */
-    private static function validateBookMonth(string $tanggal, string $bookCreatedAt): void
-    {
-        $trxPeriode = substr($tanggal, 0, 7);
-        $bookPeriode = substr($bookCreatedAt, 0, 7);
-        if ($trxPeriode < $bookPeriode) {
-            throw new InvalidArgumentException('Tanggal transaksi tidak boleh sebelum bulan pembuatan buku tabungan.');
         }
     }
 
@@ -218,7 +267,7 @@ final class TransaksiService
 
         $tanggal = self::validateDate($tanggalRaw, $today);
         self::validateReferences($pdo, $userId, $bukuTabunganId, $kategoriId, $anggaranId, $tanggal);
-        $buktiPath = self::saveReceipt($input['bukti_pengeluaran'] ?? null);
+        $buktiPath = self::saveReceipt($input['bukti_pengeluaran'] ?? null, null, $userId, $tanggal);
 
         $actor = $actorEmail ?? ("user:{$userId}");
         $useNestedSavepoint = $pdo->inTransaction();
@@ -229,14 +278,12 @@ final class TransaksiService
         }
 
         try {
-            $stmtBook = $pdo->prepare("SELECT nama_buku, saldo_saat_ini, created_at FROM tb_buku_tabungan WHERE id = ? AND user_id = ? FOR UPDATE");
+            $stmtBook = $pdo->prepare("SELECT nama_buku, saldo_saat_ini FROM tb_buku_tabungan WHERE id = ? AND user_id = ? FOR UPDATE");
             $stmtBook->execute([$bukuTabunganId, $userId]);
             $book = $stmtBook->fetch();
             if (!$book) {
                 throw new RuntimeException('Buku tabungan tidak ditemukan.');
             }
-
-            self::validateBookMonth($tanggal, (string) $book['created_at']);
 
             if ($nominal > (float) $book['saldo_saat_ini']) {
                 throw new InvalidArgumentException('Saldo buku tabungan tidak mencukupi untuk transaksi ini.');
@@ -340,8 +387,11 @@ final class TransaksiService
         $tanggal = self::validateDate($tanggalRaw, $today);
         self::validateReferences($pdo, $userId, $bukuTabunganId, $kategoriId, $anggaranId, $tanggal);
 
-        $buktiProvided = array_key_exists('bukti_pengeluaran', $input);
-        $buktiPath = $buktiProvided ? self::saveReceipt($input['bukti_pengeluaran']) : null;
+        $hapusBukti = !empty($input['hapus_bukti']);
+        $buktiProvided = $hapusBukti || array_key_exists('bukti_pengeluaran', $input);
+        $buktiPath = ($buktiProvided && !$hapusBukti)
+            ? self::saveReceipt($input['bukti_pengeluaran'], null, $userId, $tanggal)
+            : null;
 
         $actor = $actorEmail ?? ("user:{$userId}");
         $useNestedSavepoint = $pdo->inTransaction();
@@ -352,6 +402,8 @@ final class TransaksiService
         }
 
         $oldAnggaranId = null;
+        $oldBuktiPath = null;
+        $finalBuktiPath = null;
 
         try {
             $stmtOld = $pdo->prepare("
@@ -370,16 +422,16 @@ final class TransaksiService
             $oldBukuId = (int) $oldTrx['buku_tabungan_id'];
             $oldNominal = (float) $oldTrx['nominal'];
             $oldAnggaranId = $oldTrx['anggaran_id'] !== null ? (int) $oldTrx['anggaran_id'] : null;
+            $oldBuktiPath = $oldTrx['bukti_pengeluaran'] !== null ? trim((string) $oldTrx['bukti_pengeluaran']) : null;
             $finalBuktiPath = $buktiProvided ? $buktiPath : $oldTrx['bukti_pengeluaran'];
 
             if ($oldBukuId === $bukuTabunganId) {
-                $stmtBook = $pdo->prepare("SELECT saldo_saat_ini, created_at FROM tb_buku_tabungan WHERE id = ? AND user_id = ? FOR UPDATE");
+                $stmtBook = $pdo->prepare("SELECT saldo_saat_ini FROM tb_buku_tabungan WHERE id = ? AND user_id = ? FOR UPDATE");
                 $stmtBook->execute([$bukuTabunganId, $userId]);
                 $bookRow = $stmtBook->fetch();
                 if (!$bookRow) {
                     throw new RuntimeException('Buku tabungan tidak ditemukan.');
                 }
-                self::validateBookMonth($tanggal, (string) $bookRow['created_at']);
                 $newSaldo = (float) $bookRow['saldo_saat_ini'] + $oldNominal - $nominal;
                 if ($newSaldo < 0) {
                     throw new InvalidArgumentException('Saldo buku tabungan tidak mencukupi untuk transaksi ini.');
@@ -387,7 +439,7 @@ final class TransaksiService
             } else {
                 $idsToLock = [$oldBukuId, $bukuTabunganId];
                 sort($idsToLock);
-                $stmtLock = $pdo->prepare("SELECT id, saldo_saat_ini, created_at FROM tb_buku_tabungan WHERE id IN (?, ?) AND user_id = ? FOR UPDATE");
+                $stmtLock = $pdo->prepare("SELECT id, saldo_saat_ini FROM tb_buku_tabungan WHERE id IN (?, ?) AND user_id = ? FOR UPDATE");
                 $stmtLock->execute([$idsToLock[0], $idsToLock[1], $userId]);
                 $lockedBooks = [];
                 foreach ($stmtLock->fetchAll() as $lb) {
@@ -396,7 +448,6 @@ final class TransaksiService
                 if (!isset($lockedBooks[$bukuTabunganId], $lockedBooks[$oldBukuId])) {
                     throw new RuntimeException('Buku tabungan tidak ditemukan.');
                 }
-                self::validateBookMonth($tanggal, (string) $lockedBooks[$bukuTabunganId]['created_at']);
                 $newBookSaldo = (float) $lockedBooks[$bukuTabunganId]['saldo_saat_ini'] - $nominal;
                 if ($newBookSaldo < 0) {
                     throw new InvalidArgumentException('Saldo buku tabungan tujuan tidak mencukupi untuk transaksi ini.');
@@ -456,6 +507,10 @@ final class TransaksiService
             throw $e;
         }
 
+        if ($buktiProvided && $oldBuktiPath !== null && $oldBuktiPath !== '' && $oldBuktiPath !== $finalBuktiPath) {
+            self::deleteReceiptFile($oldBuktiPath);
+        }
+
         BudgetPeriodService::ensureForUser($pdo, $userId, $today);
         $newNotifications = [];
         $currentPeriode = BudgetPeriod::periodKey($today);
@@ -506,9 +561,11 @@ final class TransaksiService
             $pdo->beginTransaction();
         }
 
+        $oldBuktiToDelete = null;
+
         try {
             $stmt = $pdo->prepare("
-                SELECT t.id, t.buku_tabungan_id, t.nominal, t.keterangan
+                SELECT t.id, t.buku_tabungan_id, t.nominal, t.keterangan, t.bukti_pengeluaran
                 FROM tb_transaksi t
                 JOIN tb_buku_tabungan b ON t.buku_tabungan_id = b.id
                 WHERE t.id = ? AND b.user_id = ?
@@ -523,6 +580,7 @@ final class TransaksiService
             $nominal = (float) $trx['nominal'];
             $bukuId = (int) $trx['buku_tabungan_id'];
             $keterangan = (string) $trx['keterangan'];
+            $oldBuktiToDelete = $trx['bukti_pengeluaran'] !== null ? trim((string) $trx['bukti_pengeluaran']) : null;
 
             $stmtBal = $pdo->prepare("UPDATE tb_buku_tabungan SET saldo_saat_ini = saldo_saat_ini + ? WHERE id = ?");
             $stmtBal->execute([$nominal, $bukuId]);
@@ -544,6 +602,10 @@ final class TransaksiService
                 $pdo->rollBack();
             }
             throw $e;
+        }
+
+        if ($oldBuktiToDelete !== null && $oldBuktiToDelete !== '') {
+            self::deleteReceiptFile($oldBuktiToDelete);
         }
     }
 }
